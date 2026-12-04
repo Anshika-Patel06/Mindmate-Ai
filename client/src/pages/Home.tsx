@@ -13,7 +13,6 @@ import {
   HelpCircle,
   LayoutDashboard,
   Loader2,
-  LogIn,
   Menu,
   MessageSquare,
   Moon,
@@ -23,12 +22,9 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
-  Upload,
   X,
   Download,
-  Globe2,
   LockKeyhole,
-  ExternalLink,
 } from "lucide-react";
 import { toast } from "sonner";
 import Dashboard from "./Dashboard";
@@ -67,6 +63,7 @@ const nav = [
   { path: "/memory", label: "Smart Memory", icon: Brain },
   { path: "/reminders", label: "Reminders", icon: Bell },
 ];
+
 function requestHeaders(): Record<string, string> {
   try {
     const raw = sessionStorage.getItem("manus-cookie");
@@ -81,6 +78,7 @@ function requestHeaders(): Record<string, string> {
     return {};
   }
 }
+
 function localDateValue(date: Date) {
   const d = new Date(date);
   d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
@@ -98,6 +96,9 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const searchWrapRef = useRef<HTMLDivElement>(null);
+  const profileWrapRef = useRef<HTMLDivElement>(null);
+
   const [memoryForm, setMemoryForm] = useState<{
     id?: string;
     content: string;
@@ -129,6 +130,7 @@ export default function Home() {
     docs: string[];
   } | null>(null);
   const notified = useRef(new Set<string>());
+
   const title =
     nav.find(n => n.path === path)?.label ||
     (path === "/settings" ? "Settings" : "Help & Support");
@@ -140,15 +142,33 @@ export default function Home() {
     .slice(0, 2)
     .toUpperCase();
   const unread = w.data.notifications.filter(n => !n.read);
+
   useEffect(() => {
     setMobile(false);
     setProfileMenu(false);
     window.scrollTo(0, 0);
-    documentTitle();
-  }, [path]);
-  function documentTitle() {
     window.document.title = `${title} · MindMate AI`;
-  }
+  }, [path, title]);
+
+  useEffect(() => {
+    const closeOutside = (e: MouseEvent) => {
+      if (
+        searchWrapRef.current &&
+        !searchWrapRef.current.contains(e.target as Node)
+      ) {
+        setSearchOpen(false);
+      }
+      if (
+        profileWrapRef.current &&
+        !profileWrapRef.current.contains(e.target as Node)
+      ) {
+        setProfileMenu(false);
+      }
+    };
+    window.addEventListener("mousedown", closeOutside);
+    return () => window.removeEventListener("mousedown", closeOutside);
+  }, []);
+
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
@@ -164,6 +184,7 @@ export default function Home() {
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, [w.auth.user]);
+
   useEffect(() => {
     if (!queued) return;
     const current = queued;
@@ -172,6 +193,7 @@ export default function Home() {
       if (!ok) setInitialMessage(current.text);
     });
   }, [queued]);
+
   useEffect(() => {
     if (w.isSample) return;
     for (const n of unread) {
@@ -193,6 +215,7 @@ export default function Home() {
       }
     }
   }, [w.data.notifications, w.isSample]);
+
   useEffect(() => {
     if (w.auth.user && sessionStorage.getItem("mindmate-pending-prompt")) {
       navigate("/chat");
@@ -201,6 +224,7 @@ export default function Home() {
       );
     }
   }, [w.auth.user?.id]);
+
   const requirePersonal = () => {
     if (!w.auth.user) {
       setLogin(true);
@@ -209,6 +233,7 @@ export default function Home() {
     w.switchPersonal();
     return true;
   };
+
   const startChat = (
     prompt?: string,
     all = false,
@@ -232,6 +257,7 @@ export default function Home() {
       setQueued({ text: prompt, all, web, docs: docId ? [docId] : [] });
     }
   };
+
   const sendChat = (text: string, web: boolean, all: boolean) => {
     if (!requirePersonal()) {
       setInitialMessage(text);
@@ -243,6 +269,7 @@ export default function Home() {
       if (!ok) setInitialMessage(text);
     });
   };
+
   const openChat = (id: string) => {
     if (w.pending) {
       toast.info("Let MindMate finish this thought first.");
@@ -256,12 +283,14 @@ export default function Home() {
     navigate("/chat");
     w.openConversation(id);
   };
+
   const onMemory = (m?: Memory) =>
     setMemoryForm(
       m
         ? { id: m.id, content: m.content, category: m.category }
         : { content: "", category: "Preference" }
     );
+
   const onReminder = (r?: Reminder) => {
     const d = new Date();
     d.setHours(d.getHours() + 1);
@@ -276,10 +305,12 @@ export default function Home() {
         : { title: "", dueAt: localDateValue(d), recurrence: "none" }
     );
   };
+
   const upload = () => {
     if (!requirePersonal()) return;
     fileInput.current?.click();
   };
+
   const uploadFiles = async (files: FileList) => {
     if (!requirePersonal()) return;
     setUploading(true);
@@ -316,6 +347,7 @@ export default function Home() {
       if (fileInput.current) fileInput.current.value = "";
     }
   };
+
   const downloadDocument = async (d: DocumentItem) => {
     if (w.isSample) {
       const blob = new Blob([d.summary || "Sample document"], {
@@ -346,6 +378,7 @@ export default function Home() {
       toast.error(e.message);
     }
   };
+
   const openSource = (source: Source) => {
     if (source.url) {
       try {
@@ -365,6 +398,7 @@ export default function Home() {
     else if (source.type === "reminder") navigate("/reminders");
     else if (source.type === "conversation" && source.id) openChat(source.id);
   };
+
   const results = search.trim()
     ? [
         ...w.data.conversations.map(c => ({
@@ -391,18 +425,29 @@ export default function Home() {
         .filter(r => r.title.toLowerCase().includes(search.toLowerCase()))
         .slice(0, 8)
     : [];
+
   return (
     <div className="app-shell">
       {mobile && (
         <div className="sidebar-overlay" onClick={() => setMobile(false)} />
       )}
       <aside className={`sidebar ${mobile ? "mobile-open" : ""}`}>
-        <Link href="/" className="brand">
-          <BrandMark />
-          <span>
-            MindMate<span className="brand-ai">AI</span>
-          </span>
-        </Link>
+        <div className="sidebar-top-row">
+          <Link href="/" className="brand">
+            <BrandMark />
+            <span>
+              MindMate<span className="brand-ai">AI</span>
+            </span>
+          </Link>
+          <button
+            className="icon-button sidebar-close-mobile"
+            onClick={() => setMobile(false)}
+            aria-label="Close navigation"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
         <button
           className="sidebar-new-chat"
           onClick={() => {
@@ -410,9 +455,11 @@ export default function Home() {
             setMobile(false);
           }}
         >
-          <Plus size={17} />
-          New conversation<span>⌘ J</span>
+          <Plus size={16} />
+          <span>New conversation</span>
+          <kbd>⌘J</kbd>
         </button>
+
         <div className="sidebar-label">YOUR WORKSPACE</div>
         <nav>
           {nav.map(n => (
@@ -433,22 +480,25 @@ export default function Home() {
             </Link>
           ))}
         </nav>
+
         <div className="sidebar-personal-card">
-          <span className="sidebar-card-icon">
-            <Sparkles size={18} />
-          </span>
+          <div className="sidebar-card-art">
+            <img
+              src="/assets/art/bear-notebook.jpg"
+              alt="Bear and dino holding a notebook"
+            />
+          </div>
           <h3>A little more you.</h3>
           <p>
-            The more MindMate knows,
-            <br />
-            the more helpful it becomes.
+            Save preferences, goals, and notes so MindMate feels thoughtfully
+            yours.
           </p>
           <Link href="/memory">
             Explore smart memory
             <ArrowUpRight size={14} />
           </Link>
-          <div className="sidebar-card-orbit" />
         </div>
+
         <div className="sidebar-bottom">
           <Link
             href="/settings"
@@ -463,16 +513,16 @@ export default function Home() {
           >
             <HelpCircle size={18} />
             <span>Help & support</span>
-            <ArrowUpRight size={13} />
+            <ArrowUpRight size={13} className="nav-trailing" />
           </Link>
           <div className="sidebar-divider" />
-          <div className="profile-area">
+          <div className="profile-area" ref={profileWrapRef}>
             <button
               className="profile-button"
               onClick={() => setProfileMenu(!profileMenu)}
             >
               <span className="avatar">{initials}</span>
-              <span>
+              <span className="profile-meta">
                 <strong>{name}</strong>
                 <small>
                   {w.isSample ? "Sample workspace" : "Personal workspace"}
@@ -500,7 +550,7 @@ export default function Home() {
                   <Sparkles size={14} />
                   Explore sample workspace
                 </button>
-                <Link href="/settings">
+                <Link href="/settings" onClick={() => setProfileMenu(false)}>
                   <Settings size={14} />
                   Profile & preferences
                 </Link>
@@ -509,6 +559,7 @@ export default function Home() {
           </div>
         </div>
       </aside>
+
       <div className="workspace-shell">
         <header className="topbar">
           <div className="topbar-page">
@@ -521,17 +572,20 @@ export default function Home() {
             </button>
             <span className="breadcrumb-icon">
               {(() => {
-                const Icon = nav.find(n => n.path === path)?.icon || Settings;
+                const Icon =
+                  nav.find(n => n.path === path)?.icon ||
+                  (path === "/help" ? HelpCircle : Settings);
                 return <Icon size={16} />;
               })()}
             </span>
-            <span>{title}</span>
+            <span className="topbar-title">{title}</span>
             <ChevronRight size={13} className="breadcrumb-chevron" />
-            <small>Your workspace</small>
+            <small className="topbar-sub">Your workspace</small>
           </div>
+
           <div className="topbar-tools">
-            <div className="global-search">
-              <Search size={16} />
+            <div className="global-search" ref={searchWrapRef}>
+              <Search size={15} />
               <input
                 ref={searchRef}
                 value={search}
@@ -543,11 +597,11 @@ export default function Home() {
                 placeholder="Search your space…"
                 aria-label="Search your workspace"
               />
-              <kbd>⌘ K</kbd>
+              <kbd>⌘K</kbd>
               {searchOpen && search && (
                 <div className="search-results">
                   <div className="search-results-heading">
-                    IN YOUR WORKSPACE
+                    <span>IN YOUR WORKSPACE</span>
                     <button
                       onClick={() => setSearchOpen(false)}
                       aria-label="Close search"
@@ -559,6 +613,7 @@ export default function Home() {
                     results.map(r => (
                       <button
                         key={`${r.type}-${r.id}`}
+                        className="search-result-row"
                         onClick={() => {
                           openSource(r);
                           setSearchOpen(false);
@@ -571,26 +626,32 @@ export default function Home() {
                       </button>
                     ))
                   ) : (
-                    <p>No matches. Try a different word.</p>
+                    <p className="search-empty">
+                      No matches. Try a different keyword.
+                    </p>
                   )}
                 </div>
               )}
             </div>
+
             <button
               className="topbar-date"
               onClick={() => navigate("/reminders")}
             >
               <CalendarDays size={14} />
-              {new Date().toLocaleDateString("en-US", {
-                month: "short",
-                day: "numeric",
-              })}
+              <span>
+                {new Date().toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                })}
+              </span>
             </button>
             <span className="utility-divider" />
             <button
               className="icon-button theme-button"
               onClick={toggleTheme}
               aria-label={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
+              title={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
             >
               {theme === "light" ? <Moon size={18} /> : <Sun size={18} />}
             </button>
@@ -598,41 +659,52 @@ export default function Home() {
               className="icon-button notification-button"
               onClick={() => setNotifications(true)}
               aria-label="View notifications"
+              title="Notifications"
             >
               <Bell size={18} />
-              {unread.length > 0 && <span />}
+              {unread.length > 0 && <span className="notif-badge-dot" />}
             </button>
             <button
               className="topbar-avatar"
               onClick={() => navigate("/settings")}
               aria-label="Open profile"
+              title="Profile & settings"
             >
               {initials}
             </button>
           </div>
         </header>
+
         <main className="main-canvas">
           {w.isSample && (
             <div className="sample-workspace-indicator">
-              <span>
-                <span className="sample-dot" />
-                Sample workspace{" "}
-                <small>· A little look at what’s possible</small>
-              </span>
+              <div className="sample-indicator-left">
+                <img
+                  src="/assets/art/winking-panda.jpg"
+                  alt=""
+                  className="sample-avatar-thumb"
+                />
+                <span>
+                  <strong>Sample workspace</strong>
+                  <small> · Exploring example notes & reminders</small>
+                </span>
+              </div>
               <button
+                className="sample-cta-btn"
                 onClick={() => {
                   if (!w.switchPersonal()) setLogin(true);
                 }}
               >
                 Make it yours
-                <ArrowRight size={12} />
+                <ArrowRight size={13} />
               </button>
             </div>
           )}
+
           {!w.isSample && w.query.isLoading ? (
             <div className="workspace-loading">
               <BrandMark />
-              <Loader2 className="animate-spin" size={22} />
+              <Loader2 className="animate-spin" size={24} />
               <p>Making room for your information…</p>
             </div>
           ) : !w.isSample && w.query.error ? (
@@ -707,13 +779,15 @@ export default function Home() {
             </>
           )}
         </main>
+
         <footer className="workspace-footer">
-          <span>
+          <span className="footer-brand">
             <BrandMark small />A calmer mind. A clearer day.
           </span>
-          <span>Made for your everyday.</span>
+          <span>MindMate AI · Made for your everyday.</span>
         </footer>
       </div>
+
       <input
         ref={fileInput}
         type="file"
@@ -724,16 +798,15 @@ export default function Home() {
           if (e.target.files) uploadFiles(e.target.files);
         }}
       />
+
       {login && (
         <Modal
           title="A space that’s truly yours."
-          subtitle="Sign in securely to use real Gemini conversations, upload your documents, and keep your information connected across visits."
+          subtitle="Sign in securely to chat with real Gemini, upload your own documents, and keep your memories and reminders private across visits."
+          heroImage="/assets/art/welcome-wave.jpg"
+          heroAlt="Friendly MindMate companion welcoming you"
           onClose={() => setLogin(false)}
         >
-          <div className="login-brand">
-            <BrandMark />
-            <span>MindMate AI</span>
-          </div>
           <div className="login-benefits">
             <span>
               <ShieldCheck size={17} />
@@ -741,11 +814,11 @@ export default function Home() {
             </span>
             <span>
               <Sparkles size={17} />
-              Real Gemini-powered assistance
+              Real Gemini & live web search
             </span>
             <span>
               <Brain size={17} />
-              Memory you control
+              Memory & reminders you control
             </span>
           </div>
           <button
@@ -764,9 +837,9 @@ export default function Home() {
             <ArrowRight size={16} />
           </button>
           <p className="login-note">
-            New here? Your account is created during sign-in.
+            New here? Your account is created automatically during sign-in.
             <br />
-            Password recovery is handled by the sign-in provider.
+            Password recovery is managed securely by the sign-in provider.
           </p>
           <button
             className="subtle-button full-width"
@@ -779,13 +852,14 @@ export default function Home() {
           </button>
         </Modal>
       )}
+
       {notifications && (
         <Modal
           title="Your gentle nudges."
           subtitle={
             w.isSample
-              ? "Sample mode has no real notifications. Switch to your private workspace to get started."
-              : "A little reminder of the things you wanted to do."
+              ? "Sample mode has no live notifications. Switch to your private workspace to receive real reminder alerts."
+              : "A calm inbox of the reminders you scheduled."
           }
           onClose={() => setNotifications(false)}
         >
@@ -797,10 +871,10 @@ export default function Home() {
                   key={n.id}
                   onClick={() => w.readNotification(n.id)}
                 >
-                  <span className="action-icon peach">
+                  <span className="action-icon honey">
                     <Bell size={18} />
                   </span>
-                  <div>
+                  <div className="notif-copy">
                     <strong>{n.title}</strong>
                     <p>{n.body}</p>
                     <small>
@@ -814,8 +888,10 @@ export default function Home() {
           ) : (
             <EmptyState
               icon={<Bell size={24} />}
+              imageSrc="/assets/art/cozy-rest-cat.jpg"
+              imageAlt="Sleepy tabby cat resting peacefully"
               title="A little quiet is a good thing."
-              description="Your reminder notifications will appear here."
+              description="Your reminder notifications will appear right here when they are due."
             />
           )}
           <Link
@@ -828,6 +904,7 @@ export default function Home() {
           </Link>
         </Modal>
       )}
+
       {memoryForm && (
         <Modal
           title={
@@ -897,6 +974,7 @@ export default function Home() {
           </form>
         </Modal>
       )}
+
       {reminderForm && (
         <Modal
           title={
@@ -984,6 +1062,7 @@ export default function Home() {
           </form>
         </Modal>
       )}
+
       {w.reminderDraft && (
         <Modal
           title="Shall I keep track of that?"
@@ -1030,6 +1109,7 @@ export default function Home() {
           </div>
         </Modal>
       )}
+
       {document && (
         <Modal
           wide
@@ -1038,7 +1118,7 @@ export default function Home() {
           onClose={() => setDocument(null)}
         >
           <div className="document-preview">
-            <div>
+            <div className="doc-preview-title">
               <FileText size={20} />
               <strong>
                 {w.isSample
@@ -1070,7 +1150,7 @@ export default function Home() {
                 }}
               >
                 <Sparkles size={14} />
-                {text}
+                <span>{text}</span>
                 <ArrowUpRight size={14} />
               </button>
             ))}
@@ -1103,6 +1183,7 @@ export default function Home() {
           </div>
         </Modal>
       )}
+
       {uploading && (
         <Modal
           title="Making sense of your document."

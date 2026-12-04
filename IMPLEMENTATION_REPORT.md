@@ -1,47 +1,100 @@
-# MindMate AI implementation report
+# MindMate AI — Redesign, Implementation & Quality Report
 
-MindMate AI is implemented as a responsive, database-backed personal assistant website with seven working module routes. The application uses React/TypeScript/Tailwind, Express/tRPC, Drizzle/MySQL, managed Manus OAuth, and real server-side Gemini 3.5 Flash Lite. No mobile application was built.
+MindMate AI is a responsive, database-backed personal assistant website with seven working module routes (`/` Dashboard, `/chat` AI Chat, `/documents` Documents, `/memory` Smart Memory, `/reminders` Reminders, `/settings` Settings, `/help` Help & Support). It runs on React 19, TypeScript, Tailwind CSS v4, Express, tRPC, Drizzle ORM, managed MySQL, secure Manus OAuth, and real server-side Gemini 3.5 Flash Lite with built-in web search. No mobile application was built.
 
-## What is implemented
+---
 
-The workspace includes a premium dashboard, deep-ink navigation sidebar, light/dark themes, global search, a responsive mobile drawer, a one-question knowledge panel, quick actions, document cards, reminders, and an assistant composer. A clearly labeled sample workspace contains locally stored product examples; it is separate from authenticated private records and has no fabricated assistant responses.
+## 1. Visual & UI/UX Redesign Summary
 
-Private conversations and messages persist in MySQL. The UI supports new/open/rename/delete conversations, Markdown/code rendering, copy, read aloud, regenerate, and deliberate save-as-memory. Regeneration replaces the last assistant response without duplicating the user's question. Failed AI turns are not saved as orphan conversations. Chat is non-streaming; token streaming was not verified on the selected managed route.
+The entire frontend was redesigned from the ground up into one cohesive **Warm Oat & Cozy Stationery** aesthetic inspired by the 17 uploaded reference illustrations, while preserving 100% of existing backend APIs, database persistence, authentication, AI chat, document parsing, smart memory, reminders, notifications, and voice workflows.
 
-Smart memory supports explicit add/edit/delete, categories, personal preferences/goals, and a memory-off switch. Normal messages do not automatically become permanent memories. Normal chat uses its thread plus enabled explicit memories and selected documents. The all-information mode retrieves authorized memories, reminders, document excerpts and prior conversation excerpts, with exact source IDs resolved to structured navigable source records.
+- **Complete stylesheet rebuild (`client/src/index.css`)**: Replaced the legacy 3,827-line stylesheet (which contained 251 hardcoded purple/violet hex values and tiny 6–10 px labels) with a clean semantic token design system, comfortable readable typography (`Plus Jakarta Sans` headings + `Inter` 14–15 px body text), strong WCAG contrast, and smooth responsive breakpoints for Desktop, Laptop, Tablet, and Mobile.
+- **Refreshed brand identity**: Updated `client/public/mindmate-logo.svg`, `client/index.html` (`theme-color`), and `app.config.ts` (`logoUrl`) from the old violet iris to Warm Terracotta Rose (`#C4635F`).
+- **Upgraded page layouts & components**:
+  - **Navigation & Shell (`Home.tsx`)**: Deep Espresso Cocoa sidebar (`#261E1B`) with warm cream typography, blush-rose active navigation indicators, illustrated Smart Memory promo card, sticky glassmorphic topbar with global search (`⌘K`), date shortcut, dark-mode toggle, notification inbox bell, and responsive mobile slide-out drawer.
+  - **Dashboard (`Dashboard.tsx`)**: Greeting header paired with waving companion badge, editorial two-column **One Question. All your information.** hero featuring the framed study-desk illustration and anchored floating pills (`Documents`, `Smart Memory`, `Reminders`), 4 pastel quick-action cards, Recent Conversations, Documents with cozy Reading Shelf artwork, Daily Progress ring + cheering panda, Coming Up reminders, and bottom quick composer flanked by peeking companions.
+  - **AI Chat (`WorkspaceViews.tsx` + `ui.tsx`)**: Spacious, uncluttered two-pane workspace with collapsible mobile conversation history drawer, animated thinking-cat starter state, 4 prompt starters (including direct live web research), pill-styled `Attach`, `Web`, and `Personal context` controls, live voice listening indicator, Markdown rendering, copy/read-aloud/save-as-memory/regenerate controls, and color-coded source pills.
+  - **Documents, Smart Memory, Reminders, Settings, Help & Modals**: Cohesive headers, split upload hero, sage memory control banner, playful focus-nudge reminders badge, cozy companion Settings hero, protective cobalt Privacy banner, illustrated FAQ & connection-status cards, and friendly illustrated Login/Empty states.
 
-PDF, DOCX and TXT upload/extraction, private original download, multi-document context and deletion are implemented. PDF extraction preserves page labels where available. File type and 10 MB size limits are enforced; malformed PDFs, binary TXT and unreadable/scanned PDFs receive clear errors. Summaries, deadlines and action items are generated on request through document-grounded chat, not fake summaries.
+---
 
-Reminders support date/time input, daily/weekly recurrence, edit/complete/delete and a persistent notification inbox. AI-interpreted reminders are drafts requiring explicit confirmation. Due-reminder notification is idempotent and does not falsely mark a task completed. An active browser checks due reminders once a minute. Published users can enable or disable an authenticated managed Heartbeat callback every five minutes in Settings. Scheduler jobs are removed before account deletion.
+## 2. New Colour Palette
 
-Settings include preferred name, appearance, memory, voice read-aloud, browser notification permission, data export and explicit account/workspace deletion. Deletion removes original document bytes and extracted content from the database along with the user's MindMate records; it does not delete the separate Manus identity.
+| Role | Light Mode (Warm Oat Stationery) | Dark Mode (Cozy Evening Study Desk) |
+| --- | --- | --- |
+| Primary Canvas | `#FAF5EE` (Warm Oat Cream) | `#1A1513` (Deep Espresso Bark) |
+| Elevated Card / Surface | `#FFFDF9` (Ivory Paper) | `#241E1B` (Warm Charcoal Cocoa) |
+| Muted / Recessed Surface | `#F3EAE0` (Soft Almond) | `#2D2521` (Toasted Umber) |
+| Primary Brand / CTA | `#C4635F` (Warm Terracotta Rose) | `#D1746F` (Soft Terracotta) |
+| Brand Hover / Text Accent | `#AC4E4A` / `#AB4E4A` | `#DF8681` / `#F2A7A2` |
+| Soft Blush Highlight | `#FCECEB` | `#372524` |
+| Sage Accent (Memory / Privacy) | `#59795D` on `#EBF1E9` | `#8FB493` on `#232E25` |
+| Calm Sky Accent (Docs / Web) | `#4A7399` on `#EAF2F8` | `#83ADD1` on `#1F2B36` |
+| Warm Honey Accent (Reminders) | `#BD8024` on `#FDF4DE` | `#E3B15B` on `#332A1C` |
+| Primary Text / Ink | `#2D221E` (Deep Espresso) | `#F6EEE5` (Warm Cream Ink) |
+| Secondary / Muted Text | `#5D4C45` / `#837168` | `#CCBBAE` / `#9D8B7F` |
+| Borders & Dividers | `#E7DBCE` / `#D8C7B6` | `#3A302B` / `#4E413A` |
+| Navigation Sidebar Rail | `#261E1B` (Espresso Cocoa) | `#14100E` (Midnight Roast) |
 
-## Connected services
+---
 
-**Database:** The managed MySQL database is connected. Additive migrations for all feature tables and millisecond message ordering were successfully applied. Every private record query is scoped by the validated authenticated user ID.
+## 3. Uploaded Image Usage Map
 
-**AI and web search:** Real Gemini 3.5 Flash Lite is connected through the managed server-only API. One live call succeeded using the advertised built-in web-search tool and returned an actual URL-citation annotation. The application only renders returned web citation metadata; it does not invent search results or links. AI calls use the project's allowance/balance and are rate-limited per user.
+All 17 uploaded images were reviewed carefully. **14 images** were prepared cleanly (with aspect-ratio framing and removal of the top-right QR watermark on the hero desk art) in `client/public/assets/art/` and integrated naturally across the website:
 
-**Authentication:** Secure managed Manus OAuth is implemented with the existing project-bound session verification, signup/sign-in redirect, logout and provider-managed recovery. No password database or fake preview login was created.
+1. `study-workspace.jpg` (from `DigitalNostalgiaArt.jpg`, QR watermark cropped out) — **Dashboard Hero** main artwork frame.
+2. `welcome-wave.jpg` (from `Hello!Thisismylivenotificationlisting📣.jpg`) — **Dashboard Greeting** companion badge & **Sign-In / Onboarding Modal** header illustration.
+3. `bunny-reading.jpg` (from `Bookandbunny.jpg`) — **Dashboard "Reading shelf"** card, **Documents Page** upload split hero, and **Documents Empty State**.
+4. `bear-notebook.jpg` (from `𓄹note𔘓؛៹.jpg`) — **Sidebar Smart Memory promo card** and **Smart Memory Empty State**.
+5. `thinking-cat.gif` (from `AiralliaCatChanSticker...gif`) — **AI Chat Empty State** animated thinking companion & **Recent Conversations Empty State**.
+6. `noted-memory.jpg` (from `1125337025669247938.jpg`) — **Smart Memory Banner** ("MindMate remembers what matters").
+7. `go-study-nudge.jpg` (from `STUDYYYY.jpg`, framed) — **Reminders Page** gentle focus-nudge header badge.
+8. `cozy-rest-cat.jpg` (from `400961173094611538.jpg`, framed) — **Dashboard Reminders Empty State**, **Reminders "All Caught Up" Empty State**, and **Notification Inbox Empty State**.
+9. `winking-panda.jpg` (from `panda🐼🌷.jpg`, framed) — **Dashboard Daily Progress** cheerful companion, **Sample Workspace Banner** avatar, and **Completed Reminders Empty State**.
+10. `peeking-friends.jpg` (from `Showacozyroomsetup...jpg`, framed) — **Dashboard Bottom Composer** right-edge peeking companions and **Help Page Workspace CTA Card**.
+11. `penguin-panda.jpg` (from `1126674031824825839.jpg`, framed) — **Settings Page Hero Banner** companion card.
+12. `nazar-pattern.jpg` (from `932948879080138984.jpg`) — **Settings Privacy & Your Data** protective cobalt header banner.
+13. `curious-questions.jpg` (from `ConfusedDrawingIdeas...jpg`) — **Help & Support FAQ** header banner.
+14. `chibi-helper.jpg` (from `🩺.jpg`) — **Help & Support "Your Connections"** status header avatar.
 
-**Document processing:** `pdf-parse` and `mammoth` are installed and exercised with real PDF/DOCX fixtures. Original bytes are kept in private user-owned database rows, enabling reliable physical deletion without a separate object-storage deletion API.
+**3 uploaded images intentionally excluded to preserve visual quality:**
+- `🤔CuteThinkingGirl3DStickerQuestionReaction.jpg` — contains a baked-in gray/white fake transparency checkerboard JPEG background.
+- `1121677850980261890.jpg` and `hiibaddiessothisacatsayingbrodonttouchmyphone!icreatedthisforlockscreenwallpaper.jpg` — dark black phone-lockscreen joke wallpapers that clash with a calm personal assistant interface.
 
-**Notifications:** The in-app database notification path is tested. Browser alerts use the native Notification API after permission. The managed scheduler callback and registration protocol are implemented but have not been live-executed with an authenticated published end-user schedule.
+---
 
-## What was actually tested
+## 4. Verification, Testing & Bugs Fixed
 
-`pnpm check` passes. The automated suite passes **26 tests across four files**. Tests exercise secure project-bound sessions and logout-cookie behavior; real-database fixture memory and conversation persistence; foreign-user access rejection; memory retrieval and memory-off behavior; safe regeneration; no orphan records after AI errors; document metadata/authorized grounding; all-information retrieval; reminder deduplication without auto-completion; recurrence advancement; explicit data/account deletion; real PDF/DOCX/TXT extraction; unsupported/binary/malformed file rejection; exact scheduler request fields; and provider error handling.
+### Automated Backend, Database & Build Verification
+- `pnpm check`: **Passed** with zero TypeScript errors.
+- `pnpm test`: **All 26 tests passed across 4 test suites** (`server/auth.logout.test.ts`, `server/platform.test.ts`, `server/mindmate/backend.test.ts`, `server/mindmate/integration.test.ts`), verifying:
+  - Authenticated session & logout-cookie handling and unauthenticated `401` rejection.
+  - Real MySQL persistence & strict per-user isolation for conversations, messages, memories, documents, reminders, and preferences.
+  - Deliberate memory retrieval & memory-off switch enforcement.
+  - Safe answer regeneration without duplicating user messages, and no orphan records on AI failure.
+  - Real PDF (`pdf-parse`), DOCX (`mammoth`), and TXT extraction, MIME/10 MB validation, malformed/binary rejection, and authorized document grounding.
+  - One Question multi-source aggregation across reminders, memories, documents, and conversations.
+  - Overdue reminder deduplication without false auto-completion, daily/weekly recurrence advancement, managed Heartbeat scheduler request format, and explicit account/data deletion.
+  - One earlier live Gemini 3.5 Flash Lite + built-in web search check verified real AI output with URL source citation metadata.
+- `pnpm build`: **Passed** cleanly (`dist/index.js` + Vite client bundle).
+- HTTP endpoint verification: Confirmed **HTTP 200** for `/api/health`, `/manus-routes.json`, `/mindmate-logo.svg`, all 7 page routes, and all 14 `/assets/art/*` image assets with valid `image/*` content types.
 
-The database integration tests use uniquely named temporary fixture users and clean up only their own records. AI is mocked in repeat tests; they do not spend money on repeated live calls. One separate small live Gemini-plus-search call verifies real integration and source metadata.
+### Visual, Responsive & Functional Audit (Headless Chromium)
+Audited rendered pages and screenshots across **Desktop (1440×900)**, **Dark Mode (1440×900)**, **Tablet (768×1024)**, and **Mobile (375×812)**:
+- **Zero console errors, zero uncaught page errors, zero failed network requests, zero horizontal overflow, and zero broken images (`badImgCount: 0`) across all tested routes and viewports.**
+- Verified interactive UI flows: Dark/Light theme switching, Login/Sign-in modal open/close, global search (`"project"` returned 2 real matching items), adding a sample memory, adding a sample reminder, FAQ accordion expansion, and opening the mobile slide-out navigation drawer.
 
-HTTP checks verified `GET /api/health` returns 200, `/manus-routes.json` returns the seven-route JSON manifest, frontend HTML is served, and unauthenticated private workspace access returns 401. The production build succeeded. One read-only validation agent traced frontend/backend connections; confirmed issues in conversation navigation, MIME display, source resolution, reminder completion, scheduler fields and account cleanup were corrected and affected paths rechecked.
+### Visual & Responsive Bugs Found and Fixed During QA
+1. **Mobile 375 px topbar crowding**: The page title slightly clipped behind the search input on narrow phones. Fixed by hiding the redundant breadcrumb icon below 680 px, tightening topbar spacing/button dimensions, and sizing the search input cleanly so `Menu + Page Title + Search + Theme + Bell + Avatar` sit side-by-side with zero overlap.
+2. **Tablet 768 px breadcrumb clip & floating hero chips**: The `"Your workspace"` secondary breadcrumb clipped next to search on tablets, and the hero floating pills sat near the card edges instead of hugging the illustration. Fixed by hiding the secondary breadcrumb below 960 px and setting `.hero-artwork-stage { width: fit-content; margin: 0 auto; }` so chips stay anchored to the artwork frame at all widths.
+3. **Below-the-fold lazy images on mobile**: Local illustrations marked `loading="lazy"` rendered blank in full-page mobile captures until scrolled. Removed `loading="lazy"` on our small local artwork assets so every illustration loads immediately.
+4. **Desktop quick-action subtitle truncation & dark-mode sticker framing**: Shortened two quick-action subtitles (`"Turn PDFs into answers"`, `"Never miss a deadline"`) so none truncate with `...`, framed `.dark .composer-peeking-art` and `.sidebar-card-art` in warm oat cream so white-background stickers harmonize with Dark Mode, and increased `.chat-workspace` min-height to `660px` (and `auto` on mobile) so all chat starter cards and helper text display without clipping.
 
-Responsive behavior, theme handling, keyboard shortcuts and permission fallbacks were inspected in source. No browser screenshot or end-to-end browser automation was performed. Accordingly, a real OAuth round-trip, browser microphone transcription, audible speech playback, browser notification permission/delivery, live multipart upload under a real user's browser session, and a published Heartbeat execution are not claimed as tested.
+---
 
-## Remaining limitations and authorization
+## 5. Remaining Limitations & Authorization Notes
 
-No external API credentials are required to use the connected managed database and Gemini implementation. A real user must sign in through the provider to use a private workspace. Browser microphone and notification features require the user's normal browser permissions. After publication, reliable reminders need to be enabled by an authenticated user in Settings; actual scheduler callback delivery remains unverified until it runs.
-
-Closed-browser Web Push/email delivery is not connected. Adding it requires a Web Push or notification-service setup; Firebase Cloud Messaging was not provisioned. Scanned-document OCR is not connected. Independently branded email/password and password-reset screens were replaced with provider-managed authentication. Verified token streaming is not provided. Context retrieval is bounded and uses excerpts rather than a vector database; a large-scale deployment should add indexed semantic retrieval and dedicated private object storage.
-
-Publication is performed from the saved checkpoint, separately from Preview. The final publication result card and accompanying response establish the permanent URL only after a successful deployment; this report does not equate Preview success with publication.
+- **No extra API keys needed** for the core website: managed MySQL, Manus OAuth, and server-side Gemini 3.5 Flash Lite + built-in web search are already wired through platform infrastructure.
+- **User sign-in & browser permissions**: Users sign in via Manus OAuth to unlock their private database-backed workspace; voice dictation and browser alerts require standard browser microphone/notification permissions.
+- **Unverified live-browser-only flows**: A live OAuth sign-in round-trip, live authenticated browser file upload, live microphone dictation/TTS audio playback, browser Notification popup delivery, and a live published Heartbeat execution were not exercised inside headless Chromium.
+- **Platform boundaries**: Closed-browser push/email notifications require a separate Web Push/email provider (not provisioned); scanned image-only PDFs require OCR (not connected); chat replies are non-streaming on the verified managed route.

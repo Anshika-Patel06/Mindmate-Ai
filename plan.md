@@ -19,20 +19,19 @@ The signature One Question workflow aggregates authorized reminders, memories, d
 - `client/public/`: small logo/favicon and route manifest.
 
 ## Visual direction
-Candidate styles: (0.06) editorial wellness workspace; (0.04) technical charcoal command center; (0.08) warm neo-Swiss intelligence studio. Choose the warm neo-Swiss intelligence studio.
+Redesigned around the user's 17 uploaded cozy editorial & kawaii desk-companion illustrations into a cohesive **Warm Oat & Cozy Stationery** visual system.
 
-**Design movement:** Humanist Swiss product design with a calm, editorial sensibility.
-**Core principles:** Information is legible and purposeful; space gives content room to breathe; personal intelligence is approachable; interactions reveal depth without clutter.
-**Color philosophy:** Warm porcelain surfaces and muted gray-green text balance a distinctive deep-violet brand. Pale lilac highlights indicate AI capability; sage accents identify useful progress and reminders. Dark mode keeps hierarchy, not just inverted colors.
-**Layout paradigm:** A fixed deep-ink vertical navigation rail anchors an asymmetric workspace. The main canvas has a broad left content stream with a narrow right daily-context column. Top utility bar and one-question feature span the canvas.
-**Signature elements:** Four-loop rounded MindMate mark; a soft lilac one-question panel with a concentric abstract orb built from CSS; tiny source pills and colored file badges.
-**Interaction philosophy:** Clear actions, gentle hover lift, focused composers, keyboard shortcuts, source navigation, explicit confirmation for reminders and destructive controls.
-**Animation:** 180–250 ms transitions; staggered content entrance at most 40 ms apart; a discreet pulse during AI thinking; honor reduced-motion preferences.
-**Typography:** Manrope for the wordmark and large headlines; Inter for navigation/body/forms. Headlines use near-black weight 600/700 and tight tracking. Body text 13–15 px, labels 10–12 px with subtle uppercase tracking.
-**Brand essence:** A thoughtful personal intelligence workspace that connects conversations and information for everyday clarity. Personality: grounded, thoughtful, capable.
-**Brand voice:** Specific and warm: “A clearer day starts here.” and “Ask once. Bring it all together.”
-**Wordmark & logo:** A custom interlocking four-loop mark in a rounded violet square, paired with a carefully spaced Manrope wordmark and small AI label.
-**Signature brand color:** MindMate Iris, #7464E5.
+**Design movement:** Modern warm stationery SaaS paired with charming editorial companion artwork.
+**Core principles:** Calm readability and strong contrast; warm tactile surfaces that frame illustrated companions naturally; uncluttered AI chat and dashboard hierarchy; full responsive polish from desktop to phone.
+**Color philosophy:** Replaces the previous violet/purple palette completely with Warm Oat Cream (`#FAF5EE`), Ivory Paper (`#FFFDF9`), Deep Espresso Cocoa (`#2D221E` text and `#261E1B` navigation rail), Warm Terracotta Rose (`#C4635F`) as the signature brand accent, and harmonious illustration-derived pastels — Matcha Sage (`#59795D` / `#EBF1E9`), Calm Periwinkle Sky (`#4A7399` / `#EAF2F8`), and Warm Honey Butter (`#BD8024` / `#FDF4DE`). Dark mode shifts smoothly to a Cozy Evening Study Desk (`#1A1513` canvas, `#241E1B` cards, `#F6EEE5` ink, and warm cream sticker frames).
+**Layout paradigm:** Deep espresso cocoa navigation rail (collapsible drawer below 960 px) paired with a sunlit oat main canvas, glassmorphic sticky topbar, editorial two-column hero featuring the illustrated study desk (`study-workspace.jpg`) with anchored context chips, asymmetric dashboard stream + daily progress column, and spacious module views.
+**Signature elements:** Four-loop terracotta MindMate mark; 14 curated, aspect-ratio-preserved uploaded illustrations placed naturally across Dashboard, Sidebar, AI Chat, Documents, Smart Memory, Reminders, Settings, Help, Login modal, and empty states; soft pill badges and framed paper-sticker artwork cards.
+**Interaction philosophy:** Clear hover states, generous tap targets, pill-based composer controls (`Attach`, `Web`, `Personal context`, live voice badge), keyboard shortcuts (`⌘K`, `⌘J`), explicit confirmations for reminders and destructive controls.
+**Animation:** Subtle 180–240 ms ease transitions, gentle page fade-in, animated thinking-cat companion in Chat empty state, and `prefers-reduced-motion` support.
+**Typography:** `Plus Jakarta Sans` for display headings and wordmark; `Inter` for crisp body copy, chat responses, and forms (14–15 px body, 12–13 px labels, zero microscopic text).
+**Brand essence:** A calm, thoughtful personal intelligence workspace that brings chats, documents, memories, web research, and reminders together. Personality: warm, grounded, capable.
+**Wordmark & logo:** Custom four-loop mark in a rounded Terracotta Rose square (`#C4635F`) with ivory strokes, paired with `Plus Jakarta Sans` wordmark and compact AI badge.
+**Signature brand color:** Warm Terracotta Rose, `#C4635F` (hover `#AC4E4A`, dark-mode `#D1746F`).
 
 ## Integration boundaries
 Firebase is replaced by managed MySQL and Manus OAuth. Native email/password and password reset are provider-managed, not independently implemented. Direct Google account credentials are not needed because Gemini is supplied through the managed proxy. No fabricated search citations. Server AI usage is rate-limited per user. No streaming is claimed until the selected route is verified to support it. Browser voice and notification support varies. Physical object deletion is not available through runtime storage and must not be claimed by soft-delete. Publication is distinct from preview/checkpoint success.

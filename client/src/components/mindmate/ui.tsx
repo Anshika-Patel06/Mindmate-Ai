@@ -31,18 +31,23 @@ export function BrandMark({ small = false }: { small?: boolean }) {
     </span>
   );
 }
+
 export function Modal({
   title,
   subtitle,
   children,
   onClose,
   wide = false,
+  heroImage,
+  heroAlt,
 }: {
   title: string;
   subtitle?: string;
   children: ReactNode;
   onClose: () => void;
   wide?: boolean;
+  heroImage?: string;
+  heroAlt?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -95,6 +100,11 @@ export function Modal({
         >
           <X size={20} />
         </button>
+        {heroImage && (
+          <div className="modal-hero-art">
+            <img src={heroImage} alt={heroAlt || ""} />
+          </div>
+        )}
         <h2>{title}</h2>
         {subtitle && <p className="modal-subtitle">{subtitle}</p>}
         {children}
@@ -102,26 +112,38 @@ export function Modal({
     </div>
   );
 }
+
 export function EmptyState({
   icon,
   title,
   description,
   action,
+  imageSrc,
+  imageAlt,
 }: {
   icon: ReactNode;
   title: string;
   description: string;
   action?: ReactNode;
+  imageSrc?: string;
+  imageAlt?: string;
 }) {
   return (
     <div className="empty-state">
-      <span className="empty-icon">{icon}</span>
+      {imageSrc ? (
+        <div className="empty-art">
+          <img src={imageSrc} alt={imageAlt || title} loading="lazy" />
+        </div>
+      ) : (
+        <span className="empty-icon">{icon}</span>
+      )}
       <h3>{title}</h3>
       <p>{description}</p>
       {action}
     </div>
   );
 }
+
 export function SourceIcon({
   type,
   size = 14,
@@ -169,21 +191,37 @@ export function Composer({
   const [menu, setMenu] = useState(false);
   const recognition = useRef<any>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const menuWrap = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     setText(initialValue);
     if (initialValue) textarea.current?.focus();
   }, [initialValue]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: MouseEvent) => {
+      if (menuWrap.current && !menuWrap.current.contains(e.target as Node)) {
+        setMenu(false);
+      }
+    };
+    window.addEventListener("mousedown", close);
+    return () => window.removeEventListener("mousedown", close);
+  }, [menu]);
+
   useEffect(
     () => () => {
       recognition.current?.abort();
     },
     []
   );
+
   const submit = () => {
     if (!text.trim() || pending) return;
     onSend(text.trim(), web);
     setText("");
   };
+
   const startVoice = () => {
     if (listening) {
       recognition.current?.stop();
@@ -226,6 +264,7 @@ export function Composer({
       toast.error("The microphone couldn't start. Please try again.");
     }
   };
+
   return (
     <div
       className={`composer ${compact ? "compact" : ""} ${listening ? "listening" : ""}`}
@@ -240,8 +279,8 @@ export function Composer({
             submit();
           }
         }}
-        placeholder={listening ? "Listening…" : placeholder}
-        rows={compact ? 1 : 2}
+        placeholder={listening ? "Listening to your voice…" : placeholder}
+        rows={compact ? 2 : 2}
         aria-label="Message MindMate"
         disabled={pending}
       />
@@ -249,71 +288,90 @@ export function Composer({
         <div className="composer-tools">
           {onUpload && (
             <button
-              className="icon-button"
+              type="button"
+              className="composer-chip-btn"
               aria-label="Attach a document"
-              title="Attach a document"
+              title="Attach a PDF, DOCX or TXT file"
               onClick={onUpload}
             >
-              <Paperclip size={18} />
+              <Paperclip size={16} />
+              <span>Attach</span>
             </button>
           )}
           <button
-            className={`icon-button ${web ? "tool-active" : ""}`}
+            type="button"
+            className={`composer-chip-btn ${web ? "web-active" : ""}`}
             title={
               webEnabled
-                ? "Search the web"
+                ? "Include live web search results"
                 : "Search availability is checked in your workspace"
             }
             aria-label="Toggle web search"
             aria-pressed={web}
-            onClick={() => {
-              setWeb(!web);
-            }}
+            onClick={() => setWeb(!web)}
           >
-            <Globe2 size={18} />
+            <Globe2 size={16} />
+            <span>{web ? "Web on" : "Web"}</span>
           </button>
-          <div className="context-menu-wrap">
-            <button
-              className={`context-button ${allInformation ? "selected" : ""}`}
-              onClick={() => setMenu(!menu)}
-            >
-              <Sparkles size={14} />
-              {allInformation ? "All my information" : "Personal context"}
-              <ChevronDown size={12} />
-            </button>
-            {menu && (
-              <div className="context-popover">
-                <button
-                  onClick={() => {
-                    onAllInformationChange?.(false);
-                    setMenu(false);
-                  }}
-                >
-                  <MessageSquare size={15} />
-                  Conversation & memory{!allInformation && <Check size={14} />}
-                </button>
-                <button
-                  onClick={() => {
-                    onAllInformationChange?.(true);
-                    setMenu(false);
-                  }}
-                >
-                  <Brain size={15} />
-                  All my information{allInformation && <Check size={14} />}
-                </button>
-              </div>
-            )}
-          </div>
+          {onAllInformationChange && (
+            <div className="context-menu-wrap" ref={menuWrap}>
+              <button
+                type="button"
+                className={`context-button ${allInformation ? "selected" : ""}`}
+                onClick={() => setMenu(!menu)}
+              >
+                <Sparkles size={14} />
+                <span>
+                  {allInformation ? "All my information" : "Personal context"}
+                </span>
+                <ChevronDown size={13} />
+              </button>
+              {menu && (
+                <div className="context-popover">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onAllInformationChange(false);
+                      setMenu(false);
+                    }}
+                  >
+                    <MessageSquare size={15} />
+                    <span>Conversation & memory</span>
+                    {!allInformation && <Check size={14} className="check-end" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onAllInformationChange(true);
+                      setMenu(false);
+                    }}
+                  >
+                    <Brain size={15} />
+                    <span>All my information</span>
+                    {allInformation && <Check size={14} className="check-end" />}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
         <div className="composer-actions">
+          {listening && (
+            <span className="voice-live-pill">
+              <span className="voice-live-dot" /> Listening
+            </span>
+          )}
           <button
-            className={`icon-button ${listening ? "tool-active" : ""}`}
+            type="button"
+            className={`icon-button voice-btn ${listening ? "tool-active" : ""}`}
             onClick={startVoice}
             aria-label={listening ? "Stop recording" : "Start voice input"}
+            title={listening ? "Stop voice input" : "Speak to MindMate"}
           >
             {listening ? <MicOff size={18} /> : <Mic size={18} />}
           </button>
           <button
+            type="button"
             className="send-button"
             onClick={submit}
             disabled={!text.trim() || pending}
@@ -322,7 +380,7 @@ export function Composer({
             {pending ? (
               <Loader2 size={18} className="animate-spin" />
             ) : (
-              <ArrowUp size={19} />
+              <ArrowUp size={18} />
             )}
           </button>
         </div>

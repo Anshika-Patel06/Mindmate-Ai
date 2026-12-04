@@ -8,13 +8,11 @@ import {
   MessageSquare,
   Plus,
   Sun,
-  Check,
   ChevronRight,
   Clock3,
   ShieldCheck,
   Upload,
   Globe2,
-  CalendarDays,
 } from "lucide-react";
 import { Link } from "wouter";
 import type { WorkspaceController } from "@/lib/useWorkspace";
@@ -25,7 +23,7 @@ import {
   type DocumentItem,
   type Reminder,
 } from "@/lib/workspace";
-import { BrandMark, Composer, EmptyState } from "@/components/mindmate/ui";
+import { Composer, EmptyState } from "@/components/mindmate/ui";
 
 export type DashboardProps = {
   w: WorkspaceController;
@@ -41,6 +39,7 @@ export type DashboardProps = {
   onDocument: (d: DocumentItem) => void;
   onMemory: () => void;
 };
+
 export default function Dashboard({
   w,
   startChat,
@@ -66,24 +65,36 @@ export default function Dashboard({
   const percentage = today.length
     ? Math.round((completed / today.length) * 100)
     : 0;
+
   return (
     <div className="dashboard-page page-enter">
-      <div className="page-heading">
-        <div>
-          <div className="greeting-eyebrow">
-            <Sun size={15} /> A LITTLE CLARITY, EVERY DAY
+      <div className="page-heading welcome-heading">
+        <div className="welcome-lead">
+          <div className="welcome-companion">
+            <img
+              src="/assets/art/welcome-wave.jpg"
+              alt="Friendly MindMate companion waving hello"
+            />
           </div>
-          <h1>
-            {greeting}, {firstName}
-            <span className="heading-dot">.</span>
-          </h1>
-          <p>Your thoughts, plans, and information. Beautifully connected.</p>
+          <div>
+            <div className="greeting-eyebrow">
+              <Sun size={14} /> A LITTLE CLARITY, EVERY DAY
+            </div>
+            <h1>
+              {greeting}, {firstName}
+              <span className="heading-dot">.</span>
+            </h1>
+            <p>
+              Your life, your information, one intelligent assistant.
+            </p>
+          </div>
         </div>
         <span className="personal-space">
-          <ShieldCheck size={14} />
-          {w.isSample ? "Your sample space" : "Your private space"}
+          <ShieldCheck size={15} />
+          {w.isSample ? "Sample walkthrough" : "Your private space"}
         </span>
       </div>
+
       <section className="one-question-card">
         <div className="one-question-content">
           <div className="feature-eyebrow">
@@ -95,50 +106,68 @@ export default function Dashboard({
             <span>All your information.</span>
           </h2>
           <p>
-            Connect the dots across your chats, documents,
-            <br className="desktop-break" /> memories, and reminders. Just ask.
+            Connect the dots across your chats, uploaded documents, saved
+            memories, and upcoming reminders—with clear sources every time.
           </p>
-          <button
-            className="primary-button"
-            onClick={() =>
-              startChat("What do I need to complete this week?", true)
-            }
-          >
-            What’s on my plate this week? <ArrowUpRight size={16} />
-          </button>
-        </div>
-        <div className="knowledge-orbit" aria-hidden="true">
-          <div className="orbit-circle orbit-outer" />
-          <div className="orbit-circle orbit-inner" />
-          <div className="orb-glow" />
-          <div className="orbit-center">
-            <BrandMark />
+          <div className="hero-cta-row">
+            <button
+              className="primary-button"
+              onClick={() =>
+                startChat("What do I need to complete this week?", true)
+              }
+            >
+              What’s on my plate this week? <ArrowUpRight size={16} />
+            </button>
+            <button
+              className="outline-button hero-secondary-btn"
+              onClick={() =>
+                startChat(
+                  "Search the web for the most useful productivity updates this week",
+                  false,
+                  undefined,
+                  true
+                )
+              }
+            >
+              <Globe2 size={15} />
+              Live web research
+            </button>
           </div>
-          <div className="orbit-node orbit-doc">
-            <FileText size={17} />
+          <div className="hero-pillars">
+            <span>
+              <FileText size={13} /> {data.documents.length} documents
+            </span>
+            <span>
+              <Brain size={13} /> {data.memories.length} memories
+            </span>
+            <span>
+              <Bell size={13} /> {upcoming.length} upcoming
+            </span>
+          </div>
+        </div>
+
+        <div className="hero-artwork-stage">
+          <div className="hero-artwork-frame">
+            <img
+              src="/assets/art/study-workspace.jpg"
+              alt="Cozy desk workspace connecting notes, books, charts, and ideas"
+            />
+          </div>
+          <div className="hero-float-chip chip-docs">
+            <FileText size={14} />
             <span>Documents</span>
           </div>
-          <div className="orbit-node orbit-memory">
-            <Brain size={17} />
-            <span>Memories</span>
+          <div className="hero-float-chip chip-mem">
+            <Brain size={14} />
+            <span>Smart Memory</span>
           </div>
-          <div className="orbit-node orbit-chats">
-            <MessageSquare size={17} />
-            <span>Conversations</span>
-          </div>
-          <div className="orbit-node orbit-reminders">
-            <Bell size={17} />
+          <div className="hero-float-chip chip-rem">
+            <Bell size={14} />
             <span>Reminders</span>
           </div>
-          <span className="orbit-dot dot-a" />
-          <span className="orbit-dot dot-b" />
-          <span className="orbit-dot dot-c" />
         </div>
-        <span className="feature-tag">
-          <span />
-          PERSONAL INTELLIGENCE
-        </span>
       </section>
+
       <section className="quick-section">
         <div className="section-heading">
           <h2>A good place to start</h2>
@@ -146,34 +175,34 @@ export default function Dashboard({
         </div>
         <div className="quick-actions">
           <button onClick={() => startChat()} className="quick-action">
-            <span className="action-icon purple">
+            <span className="action-icon blush">
               <MessageSquare size={20} />
             </span>
             <div>
               <strong>Start a conversation</strong>
               <span>Think it through together</span>
             </div>
-            <ArrowUpRight size={16} />
+            <ArrowUpRight size={16} className="action-arrow" />
           </button>
           <button onClick={onUpload} className="quick-action">
-            <span className="action-icon blue">
+            <span className="action-icon sky">
               <Upload size={20} />
             </span>
             <div>
               <strong>Upload a document</strong>
-              <span>Turn information into insight</span>
+              <span>Turn PDFs into answers</span>
             </div>
-            <ArrowUpRight size={16} />
+            <ArrowUpRight size={16} className="action-arrow" />
           </button>
           <button onClick={() => onReminder()} className="quick-action">
-            <span className="action-icon peach">
+            <span className="action-icon honey">
               <Bell size={20} />
             </span>
             <div>
               <strong>Set a reminder</strong>
-              <span>Make room for what matters</span>
+              <span>Never miss a deadline</span>
             </div>
-            <ArrowUpRight size={16} />
+            <ArrowUpRight size={16} className="action-arrow" />
           </button>
           <button onClick={onMemory} className="quick-action">
             <span className="action-icon sage">
@@ -181,12 +210,13 @@ export default function Dashboard({
             </span>
             <div>
               <strong>Remember something</strong>
-              <span>Keep the useful things close</span>
+              <span>Keep useful details close</span>
             </div>
-            <ArrowUpRight size={16} />
+            <ArrowUpRight size={16} className="action-arrow" />
           </button>
         </div>
       </section>
+
       <div className="dashboard-columns">
         <div className="dashboard-main-column">
           <section className="panel recent-panel">
@@ -208,11 +238,11 @@ export default function Dashboard({
                     onClick={() => onOpenConversation(c.id)}
                   >
                     <span
-                      className={`conversation-icon conversation-color-${i}`}
+                      className={`conversation-icon conversation-color-${i % 3}`}
                     >
-                      <MessageSquare size={18} />
+                      <MessageSquare size={17} />
                     </span>
-                    <div>
+                    <div className="conversation-copy">
                       <strong>{c.title}</strong>
                       <span>
                         {i === 0
@@ -223,15 +253,17 @@ export default function Dashboard({
                       </span>
                     </div>
                     <span className="row-date">{dayLabel(c.updatedAt)}</span>
-                    <ChevronRight size={16} />
+                    <ChevronRight size={16} className="row-chevron" />
                   </button>
                 ))}
               </div>
             ) : (
               <EmptyState
                 icon={<MessageSquare size={22} />}
+                imageSrc="/assets/art/thinking-cat.gif"
+                imageAlt="Curious cat thinking of a new question"
                 title="Your next good idea starts here"
-                description="Start a conversation and it will be saved here."
+                description="Start a conversation and it will stay organized right here."
                 action={
                   <button className="small-button" onClick={() => startChat()}>
                     New conversation <Plus size={14} />
@@ -240,6 +272,7 @@ export default function Dashboard({
               />
             )}
           </section>
+
           <section className="panel documents-panel">
             <div className="panel-header">
               <h2>
@@ -250,36 +283,46 @@ export default function Dashboard({
                 View all <ArrowRight size={14} />
               </Link>
             </div>
-            <div className="dashboard-documents">
-              {data.documents.slice(0, 2).map(d => (
-                <button
-                  key={d.id}
-                  onClick={() => onDocument(d)}
-                  className="mini-document"
-                >
-                  <span className={`file-badge ${d.type.toLowerCase()}`}>
-                    {d.type.toUpperCase()}
-                  </span>
-                  <div>
-                    <strong>{d.name}</strong>
-                    <span>
-                      {formatBytes(d.size)} <i />{" "}
-                      {d.pages ? `${d.pages} pages` : "Ready to explore"}
+            <div className="dashboard-documents-wrap">
+              <div className="dashboard-documents">
+                {data.documents.slice(0, 2).map(d => (
+                  <button
+                    key={d.id}
+                    onClick={() => onDocument(d)}
+                    className="mini-document"
+                  >
+                    <span className={`file-badge ${d.type.toLowerCase()}`}>
+                      {d.type.toUpperCase()}
                     </span>
-                  </div>
-                  <ArrowUpRight size={15} />
+                    <div className="mini-doc-copy">
+                      <strong>{d.name}</strong>
+                      <span>
+                        {formatBytes(d.size)} ·{" "}
+                        {d.pages ? `${d.pages} pages` : "Ready to explore"}
+                      </span>
+                    </div>
+                    <ArrowUpRight size={15} className="action-arrow" />
+                  </button>
+                ))}
+                <button className="upload-document-tile" onClick={onUpload}>
+                  <span className="upload-tile-plus">
+                    <Plus size={18} />
+                  </span>
+                  <strong>Add a document</strong>
+                  <small>PDF, DOCX or TXT up to 10 MB</small>
                 </button>
-              ))}
-              <button className="upload-document-tile" onClick={onUpload}>
-                <span>
-                  <Plus size={17} />
-                </span>
-                <strong>Add a document</strong>
-                <small>PDF, DOCX or TXT</small>
-              </button>
+              </div>
+              <Link href="/documents" className="docs-shelf-art" aria-label="Open document library">
+                <img
+                  src="/assets/art/bunny-reading.jpg"
+                  alt="Cozy bunny reading stacked books"
+                />
+                <span>Reading shelf</span>
+              </Link>
             </div>
           </section>
         </div>
+
         <aside className="dashboard-context-column">
           <section className="panel day-panel">
             <div className="panel-header">
@@ -292,7 +335,7 @@ export default function Dashboard({
               <div
                 className="progress-circle"
                 style={{
-                  background: `conic-gradient(var(--iris) ${percentage}%, var(--progress-track) 0)`,
+                  background: `conic-gradient(var(--brand) ${percentage}%, var(--progress-track) 0)`,
                 }}
               >
                 <span>
@@ -300,7 +343,7 @@ export default function Dashboard({
                   <small>of {today.length}</small>
                 </span>
               </div>
-              <div>
+              <div className="progress-copy">
                 <strong>You’re making space.</strong>
                 <p>
                   {completed
@@ -308,13 +351,20 @@ export default function Dashboard({
                     : "One small step is all it takes."}
                 </p>
                 <span className="progress-note">
-                  <span />
+                  <span className="progress-dot" />
                   {upcoming.length} upcoming reminder
                   {upcoming.length !== 1 ? "s" : ""}
                 </span>
               </div>
+              <div className="progress-panda">
+                <img
+                  src="/assets/art/winking-panda.jpg"
+                  alt="Cheerful winking panda companion"
+                />
+              </div>
             </div>
           </section>
+
           <section className="panel reminders-panel">
             <div className="panel-header">
               <h2>
@@ -342,8 +392,8 @@ export default function Dashboard({
                     onClick={() => onReminder(r)}
                   >
                     <strong>{r.title}</strong>
-                    <span className={i === 0 ? "time-purple" : ""}>
-                      <Clock3 size={11} />
+                    <span className={i === 0 ? "time-accent" : ""}>
+                      <Clock3 size={12} />
                       {dayLabel(r.dueAt)} · {timeLabel(r.dueAt)}
                       {r.recurrence !== "none" && (
                         <span className="recurrence-tiny">{r.recurrence}</span>
@@ -353,10 +403,15 @@ export default function Dashboard({
                 </div>
               ))}
               {!upcoming.length && (
-                <p className="quiet-empty">
-                  Nothing on your mind? Add a reminder and let MindMate keep
-                  track.
-                </p>
+                <div className="quiet-empty-card">
+                  <img
+                    src="/assets/art/cozy-rest-cat.jpg"
+                    alt="Resting cat enjoying a calm schedule"
+                  />
+                  <p className="quiet-empty">
+                    Nothing due soon. Add a reminder whenever something comes up.
+                  </p>
+                </div>
               )}
             </div>
             <Link href="/reminders" className="reminder-footer">
@@ -365,25 +420,34 @@ export default function Dashboard({
           </section>
         </aside>
       </div>
-      <div className="dashboard-composer">
-        <div className="assistant-hint">
-          <span className="tiny-spark">
-            <Sparkles size={12} />
-          </span>
-          <strong>Your assistant is right here.</strong>
-          <span>What’s on your mind?</span>
+
+      <section className="dashboard-composer-card">
+        <div className="dashboard-composer-inner">
+          <div className="assistant-hint">
+            <span className="tiny-spark">
+              <Sparkles size={13} />
+            </span>
+            <strong>Your assistant is right here.</strong>
+            <span>Ask a question, search the web, or dictate with voice.</span>
+          </div>
+          <Composer
+            compact
+            onSend={(text, web) => startChat(text, false, undefined, web)}
+            onUpload={onUpload}
+            placeholder="Ask MindMate anything…"
+          />
+          <p className="composer-footnote">
+            <ShieldCheck size={12} /> Your space is private. You’re always in
+            control of what MindMate remembers.
+          </p>
         </div>
-        <Composer
-          compact
-          onSend={(text, web) => startChat(text, false, undefined, web)}
-          onUpload={onUpload}
-          placeholder="Ask MindMate anything…"
-        />
-        <p className="composer-footnote">
-          <ShieldCheck size={11} /> Your space is private. You’re always in
-          control of what MindMate remembers.
-        </p>
-      </div>
+        <div className="composer-peeking-art" aria-hidden="true">
+          <img
+            src="/assets/art/peeking-friends.jpg"
+            alt=""
+          />
+        </div>
+      </section>
     </div>
   );
 }

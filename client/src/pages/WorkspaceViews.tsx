@@ -6,7 +6,6 @@ import {
   Brain,
   Check,
   ChevronDown,
-  ChevronRight,
   Copy,
   Download,
   FileText,
@@ -24,17 +23,14 @@ import {
   Trash2,
   Upload,
   Volume2,
-  X,
   Pencil,
   Clock3,
   CalendarDays,
   Moon,
   Sun,
-  LogOut,
-  AlertTriangle,
   LockKeyhole,
-  ExternalLink,
   SlidersHorizontal,
+  History,
 } from "lucide-react";
 import { Link } from "wouter";
 import { Streamdown } from "streamdown";
@@ -59,6 +55,7 @@ import {
 } from "@/lib/workspace";
 
 type Shared = { w: WorkspaceController };
+
 export function ChatPage({
   w,
   onUpload,
@@ -78,14 +75,17 @@ export function ChatPage({
   const [all, setAll] = useState(initialAll);
   useEffect(() => setAll(initialAll), [initialAll]);
   const [menu, setMenu] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [rename, setRename] = useState<{ id: string; title: string } | null>(
     null
   );
   const [deleting, setDeleting] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [w.messages.length, w.pending]);
+
   const copy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -94,6 +94,7 @@ export function ChatPage({
       toast.error("Clipboard access isn't available in this browser");
     }
   };
+
   const speak = (text: string) => {
     if (!("speechSynthesis" in window)) {
       toast.error("Voice playback isn't supported in this browser");
@@ -104,6 +105,7 @@ export function ChatPage({
       new SpeechSynthesisUtterance(text.replace(/[#*`]/g, ""))
     );
   };
+
   return (
     <div className="chat-page page-enter">
       <div className="page-heading compact-heading">
@@ -111,83 +113,115 @@ export function ChatPage({
           <div className="greeting-eyebrow">
             <Sparkles size={14} /> YOUR THINKING PARTNER
           </div>
-          <h1>A little space to think.</h1>
-          <p>Ask, explore, or connect the dots. MindMate is here.</p>
+          <h1>A calm space to think.</h1>
+          <p>Ask, research the web, or connect your documents and memories.</p>
         </div>
-        <button
-          className="outline-button"
-          disabled={w.pending}
-          onClick={w.newChat}
-        >
-          <Plus size={15} />
-          New conversation
-        </button>
+        <div className="chat-header-actions">
+          <button
+            className="outline-button mobile-history-toggle"
+            onClick={() => setHistoryOpen(!historyOpen)}
+          >
+            <History size={15} />
+            History ({w.data.conversations.length})
+          </button>
+          <button
+            className="primary-button"
+            disabled={w.pending}
+            onClick={() => {
+              w.newChat();
+              setHistoryOpen(false);
+            }}
+          >
+            <Plus size={15} />
+            New chat
+          </button>
+        </div>
       </div>
+
       <div className="chat-workspace">
-        <aside className="chat-history">
+        <aside className={`chat-history ${historyOpen ? "history-open" : ""}`}>
           <div className="history-heading">
-            CONVERSATIONS <span>{w.data.conversations.length}</span>
+            <span>CONVERSATIONS</span>
+            <span className="history-count">{w.data.conversations.length}</span>
           </div>
-          {w.data.conversations.map(c => (
-            <div
-              key={c.id}
-              className={`history-item ${w.conversationId === c.id ? "active" : ""}`}
-            >
-              <button className="history-title" onClick={() => onOpen(c.id)}>
-                <MessageSquare size={15} />
-                <span>{c.title}</span>
-              </button>
-              <button
-                className="icon-button"
-                aria-label={`Options for ${c.title}`}
-                onClick={() => setMenu(menu === c.id ? null : c.id)}
+          <div className="history-list">
+            {w.data.conversations.map(c => (
+              <div
+                key={c.id}
+                className={`history-item ${w.conversationId === c.id ? "active" : ""}`}
               >
-                <MoreHorizontal size={15} />
-              </button>
-              {menu === c.id && (
-                <div className="row-menu">
-                  <button
-                    onClick={() => {
-                      setRename({ id: c.id, title: c.title });
-                      setMenu(null);
-                    }}
-                  >
-                    <Pencil size={14} />
-                    Rename
-                  </button>
-                  <button
-                    className="danger"
-                    onClick={() => {
-                      setDeleting(c.id);
-                      setMenu(null);
-                    }}
-                  >
-                    <Trash2 size={14} />
-                    Delete
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
-          {!w.data.conversations.length && (
-            <p className="history-empty">Your conversations will live here.</p>
-          )}
+                <button
+                  className="history-title"
+                  onClick={() => {
+                    onOpen(c.id);
+                    setHistoryOpen(false);
+                  }}
+                >
+                  <MessageSquare size={15} />
+                  <span>{c.title}</span>
+                </button>
+                <button
+                  className="icon-button history-more"
+                  aria-label={`Options for ${c.title}`}
+                  onClick={() => setMenu(menu === c.id ? null : c.id)}
+                >
+                  <MoreHorizontal size={15} />
+                </button>
+                {menu === c.id && (
+                  <div className="row-menu">
+                    <button
+                      onClick={() => {
+                        setRename({ id: c.id, title: c.title });
+                        setMenu(null);
+                      }}
+                    >
+                      <Pencil size={14} />
+                      Rename
+                    </button>
+                    <button
+                      className="danger"
+                      onClick={() => {
+                        setDeleting(c.id);
+                        setMenu(null);
+                      }}
+                    >
+                      <Trash2 size={14} />
+                      Delete
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+            {!w.data.conversations.length && (
+              <p className="history-empty">Your conversations will live here.</p>
+            )}
+          </div>
           <div className="history-note">
             <ShieldCheck size={14} />
             <span>Only you can see your conversations.</span>
           </div>
         </aside>
+
         <section className="chat-main">
           <div className="chat-topline">
-            <span>
+            <span className="chat-status">
               <span className="status-dot" />
               {w.isSample ? "Explore your assistant" : "MindMate AI"}
             </span>
-            <span className="model-pill">
-              <Sparkles size={12} />
-              Gemini Flash Lite
-            </span>
+            <div className="chat-badges">
+              <span className="model-pill">
+                <Sparkles size={12} />
+                Gemini Flash Lite
+              </span>
+              {all && (
+                <span className="context-active-pill">
+                  <Brain size={12} />
+                  All my information
+                </span>
+              )}
+            </div>
           </div>
+
           <div className="chat-message-area">
             {w.loadingChat ? (
               <div className="loading-state">
@@ -196,54 +230,61 @@ export function ChatPage({
               </div>
             ) : !w.messages.length && !w.pending ? (
               <div className="chat-empty">
-                <BrandMark />
+                <div className="chat-empty-art">
+                  <img
+                    src="/assets/art/thinking-cat.gif"
+                    alt="Animated cute cat thinking of a question"
+                  />
+                </div>
                 <span className="eyebrow">
                   A CLEARER MIND STARTS WITH A CONVERSATION
                 </span>
                 <h2>What’s on your mind?</h2>
                 <p>
-                  From a small question to a big idea.
-                  <br />
-                  You don’t have to figure it out alone.
+                  Ask about your week, analyze an uploaded document, or toggle
+                  live web search for up-to-date answers.
                 </p>
                 <div className="chat-suggestions">
                   {[
                     {
                       icon: <CalendarDays size={17} />,
-                      text: "Help me plan my week",
+                      text: "What do I need to complete this week?",
                       all: true,
+                      web: false,
                     },
                     {
                       icon: <Brain size={17} />,
                       text: "What do you remember about me?",
                       all: true,
+                      web: false,
                     },
                     {
                       icon: <FileText size={17} />,
                       text: "Summarize my documents",
                       all: true,
+                      web: false,
                     },
                     {
                       icon: <Globe2 size={17} />,
-                      text: "Explore something new",
+                      text: "Search the web for today’s top tech updates",
                       all: false,
+                      web: true,
                     },
                   ].map(s => (
                     <button
                       key={s.text}
-                      onClick={() => onSend(s.text, false, s.all)}
+                      onClick={() => onSend(s.text, s.web, s.all)}
                     >
-                      {s.icon}
+                      <span className="suggestion-icon">{s.icon}</span>
                       <span>{s.text}</span>
-                      <ArrowUpRight size={14} />
+                      <ArrowUpRight size={14} className="suggestion-arrow" />
                     </button>
                   ))}
                 </div>
                 {w.isSample && (
                   <p className="sample-chat-note">
-                    Send a message to switch to your private workspace.
-                    <br />
-                    Every assistant response comes from real Gemini.
+                    Send a message to sign in to your private workspace. Every
+                    assistant reply comes from real Gemini.
                   </p>
                 )}
               </div>
@@ -266,7 +307,9 @@ export function ChatPage({
                     </div>
                     <div className="message-body">
                       <div className="message-label">
-                        {m.role === "assistant" ? "MindMate" : "You"}
+                        <strong>
+                          {m.role === "assistant" ? "MindMate" : "You"}
+                        </strong>
                         <span>{timeLabel(m.createdAt)}</span>
                       </div>
                       <div className="message-content">
@@ -274,18 +317,22 @@ export function ChatPage({
                       </div>
                       {!!m.sources?.length && (
                         <div className="message-sources">
-                          <span>CONNECTED SOURCES</span>
-                          {m.sources.map((s, j) => (
-                            <button
-                              key={j}
-                              className="source-pill"
-                              onClick={() => onSource(s)}
-                            >
-                              <SourceIcon type={s.type} />
-                              {s.title}
-                              {s.url && <ArrowUpRight size={12} />}
-                            </button>
-                          ))}
+                          <span className="sources-heading">
+                            CONNECTED SOURCES
+                          </span>
+                          <div className="source-pill-list">
+                            {m.sources.map((s, j) => (
+                              <button
+                                key={j}
+                                className={`source-pill source-${s.type}`}
+                                onClick={() => onSource(s)}
+                              >
+                                <SourceIcon type={s.type} />
+                                <span>{s.title}</span>
+                                {s.url && <ArrowUpRight size={12} />}
+                              </button>
+                            ))}
+                          </div>
                         </div>
                       )}
                       {m.role === "assistant" && (
@@ -354,6 +401,7 @@ export function ChatPage({
               </div>
             )}
           </div>
+
           <div className="chat-composer-area">
             <Composer
               onSend={(text, web) => onSend(text, web, all)}
@@ -365,15 +413,17 @@ export function ChatPage({
               webEnabled={w.data.integration.webSearch}
             />
             <div className="chat-disclaimer">
-              <ShieldCheck size={11} />
-              Private by design
+              <span className="disclaimer-lock">
+                <ShieldCheck size={12} /> Private by design
+              </span>
               <span>
-                MindMate can make mistakes. Check important information.
+                MindMate can make mistakes. Double-check important details.
               </span>
             </div>
           </div>
         </section>
       </div>
+
       {rename && (
         <Modal title="Rename conversation" onClose={() => setRename(null)}>
           <form
@@ -406,6 +456,7 @@ export function ChatPage({
           </form>
         </Modal>
       )}
+
       {deleting && (
         <Modal
           title="Delete this conversation?"
@@ -453,6 +504,7 @@ export function DocumentsPage({
       d.name.toLowerCase().includes(search.toLowerCase()) &&
       (filter === "All files" || d.type.toLowerCase() === filter.toLowerCase())
   );
+
   return (
     <div className="page-enter">
       <div className="page-heading">
@@ -460,43 +512,61 @@ export function DocumentsPage({
           <div className="greeting-eyebrow">
             <FileText size={14} /> YOUR INFORMATION, UNDERSTOOD
           </div>
-          <h1>A home for your documents.</h1>
-          <p>Less searching through files. More finding what matters.</p>
+          <h1>A cozy home for your documents.</h1>
+          <p>
+            Upload PDFs, Word files, or notes to summarize, find deadlines, and
+            ask grounded questions.
+          </p>
         </div>
         <button className="primary-button" onClick={onUpload}>
           <Plus size={16} />
           Upload document
         </button>
       </div>
-      <div
-        className={`upload-dropzone ${drag ? "dragging" : ""}`}
-        onDragOver={e => {
-          e.preventDefault();
-          setDrag(true);
-        }}
-        onDragLeave={() => setDrag(false)}
-        onDrop={e => {
-          e.preventDefault();
-          setDrag(false);
-          onDrop(e.dataTransfer.files);
-        }}
-      >
-        <span className="dropzone-icon">
-          <Upload size={24} />
-        </span>
-        <div>
-          <h3>Drop a little knowledge here.</h3>
-          <p>
-            Drag and drop your files, or{" "}
-            <button onClick={onUpload}>browse documents</button>
-          </p>
-          <span>PDF, DOCX, TXT · Up to 10 MB per file</span>
+
+      <div className="docs-hero-split">
+        <div
+          className={`upload-dropzone ${drag ? "dragging" : ""}`}
+          onDragOver={e => {
+            e.preventDefault();
+            setDrag(true);
+          }}
+          onDragLeave={() => setDrag(false)}
+          onDrop={e => {
+            e.preventDefault();
+            setDrag(false);
+            onDrop(e.dataTransfer.files);
+          }}
+        >
+          <span className="dropzone-icon">
+            <Upload size={24} />
+          </span>
+          <div className="dropzone-copy">
+            <h3>Drop a little knowledge here.</h3>
+            <p>
+              Drag and drop your files, or{" "}
+              <button type="button" onClick={onUpload}>
+                browse documents
+              </button>
+            </p>
+            <span className="dropzone-meta">
+              PDF, DOCX, TXT · Up to 10 MB per file
+            </span>
+          </div>
+          <span className="upload-security">
+            <LockKeyhole size={14} />
+            Private & secure
+          </span>
         </div>
-        <span className="upload-security">
-          <LockKeyhole size={15} />
-          Private & secure
-        </span>
+
+        <div className="docs-hero-art">
+          <img
+            src="/assets/art/bunny-reading.jpg"
+            alt="Cute white bunny reading a pastel book on a cozy stack of books"
+          />
+        </div>
       </div>
+
       <div className="module-toolbar">
         <div className="filter-tabs">
           {["All files", "PDF", "DOCX", "TXT"].map(f => (
@@ -520,6 +590,7 @@ export function DocumentsPage({
           />
         </div>
       </div>
+
       <div className="document-grid">
         {docs.map(d => (
           <div className="document-card" key={d.id}>
@@ -540,30 +611,33 @@ export function DocumentsPage({
               onClick={() => onDocument(d)}
             >
               <h3>{d.name}</h3>
-              <p>
+              <p className="doc-meta-line">
                 {d.pages ? `${d.pages} pages · ` : ""}
-                {formatBytes(d.size)}
-                <span>Added {dayLabel(d.createdAt).toLowerCase()}</span>
+                {formatBytes(d.size)} · Added{" "}
+                {dayLabel(d.createdAt).toLowerCase()}
               </p>
               {d.summary && <p className="document-summary">{d.summary}</p>}
             </button>
             <button className="document-ask" onClick={() => onDocument(d)}>
               <Sparkles size={14} />
-              Explore this document
+              <span>Explore this document</span>
               <ArrowRight size={14} />
             </button>
           </div>
         ))}
       </div>
+
       {!docs.length && (
         <div className="panel">
           <EmptyState
             icon={<FileText size={24} />}
-            title={search ? "No documents found" : "Your knowledge starts here"}
+            imageSrc="/assets/art/bunny-reading.jpg"
+            imageAlt="Bunny reading books"
+            title={search ? "No documents found" : "Your reading shelf is open"}
             description={
               search
-                ? "Try a different name or file type."
-                : "Upload a document to summarize it, find deadlines, or ask questions."
+                ? "Try a different file name or filter tab."
+                : "Upload a PDF, DOCX, or TXT file to summarize it, find deadlines, or ask questions."
             }
             action={
               !search && (
@@ -576,16 +650,18 @@ export function DocumentsPage({
           />
         </div>
       )}
+
       <div className="info-strip">
-        <ShieldCheck size={17} />
+        <ShieldCheck size={18} />
         <div>
           <strong>Your information belongs to you.</strong>
           <p>
             Documents are private to your account. MindMate uses only the files
-            you choose as context.
+            you choose as context and preserves page references when available.
           </p>
         </div>
       </div>
+
       {deleting && (
         <Modal
           title="Delete this document?"
@@ -630,6 +706,7 @@ export function MemoryPage({
       (filter === "All memories" || m.category === filter) &&
       m.content.toLowerCase().includes(search.toLowerCase())
   );
+
   return (
     <div className="page-enter">
       <div className="page-heading">
@@ -639,7 +716,8 @@ export function MemoryPage({
           </div>
           <h1>A little more understanding.</h1>
           <p>
-            Useful details, preferences, and goals. Remembered on your terms.
+            Useful details, preferences, and goals. Remembered deliberately, on
+            your terms.
           </p>
         </div>
         <button className="primary-button" onClick={() => onMemory()}>
@@ -647,19 +725,23 @@ export function MemoryPage({
           Add a memory
         </button>
       </div>
+
       <div className="memory-banner">
-        <span className="memory-banner-icon">
-          <Brain size={26} />
-        </span>
-        <div>
+        <div className="memory-banner-art">
+          <img
+            src="/assets/art/noted-memory.jpg"
+            alt="Cute character taking notes with NOTED caption"
+          />
+        </div>
+        <div className="memory-banner-copy">
           <h3>
             {w.data.preferences.memoryEnabled
-              ? "MindMate gets to know what matters."
+              ? "MindMate remembers what matters."
               : "Memory is taking a pause."}
           </h3>
           <p>
             {w.data.preferences.memoryEnabled
-              ? "Your saved memories help make every conversation feel a little more personal."
+              ? "Only the details you save here are used to personalize future responses."
               : "Your memories stay saved, but won't be used to personalize new answers."}
           </p>
         </div>
@@ -680,6 +762,7 @@ export function MemoryPage({
           </button>
         </div>
       </div>
+
       <div className="module-toolbar">
         <div className="filter-tabs">
           {categories.map(c => (
@@ -702,6 +785,7 @@ export function MemoryPage({
           />
         </div>
       </div>
+
       <div className="memory-grid">
         {memories.map((m, i) => (
           <article className="memory-card" key={m.id}>
@@ -710,7 +794,7 @@ export function MemoryPage({
                 <Brain size={12} />
                 {m.category}
               </span>
-              <div>
+              <div className="memory-card-actions">
                 <button
                   className="icon-button"
                   aria-label="Edit memory"
@@ -734,10 +818,13 @@ export function MemoryPage({
           </article>
         ))}
       </div>
+
       {!memories.length && (
         <div className="panel">
           <EmptyState
             icon={<Brain size={24} />}
+            imageSrc="/assets/art/bear-notebook.jpg"
+            imageAlt="Cute bear holding a spiral notebook"
             title="A memory worth keeping"
             description="Tell MindMate about a goal, preference, or useful detail. You choose what stays."
             action={
@@ -748,16 +835,18 @@ export function MemoryPage({
           />
         </div>
       )}
+
       <div className="info-strip">
-        <ShieldCheck size={17} />
+        <ShieldCheck size={18} />
         <div>
           <strong>Remembered deliberately, never automatically.</strong>
           <p>
-            Not every conversation becomes a memory. View, edit, or delete any
-            saved detail whenever you like.
+            Not every conversation becomes a permanent memory. View, edit, or
+            delete any saved detail whenever you like.
           </p>
         </div>
       </div>
+
       {deleting && (
         <Modal
           title="Forget this memory?"
@@ -797,9 +886,10 @@ export function RemindersPage({
     .filter(r => (tab === "Completed" ? r.completed : !r.completed))
     .sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime());
   const groups = [...new Set(list.map(r => dayLabel(r.dueAt)))];
+
   return (
     <div className="page-enter">
-      <div className="page-heading">
+      <div className="page-heading reminders-heading">
         <div>
           <div className="greeting-eyebrow">
             <Bell size={14} /> LESS TO HOLD IN YOUR HEAD
@@ -807,36 +897,53 @@ export function RemindersPage({
           <h1>Make room for the important things.</h1>
           <p>A thoughtful nudge, right when you need it.</p>
         </div>
-        <button className="primary-button" onClick={() => onReminder()}>
-          <Plus size={16} />
-          New reminder
-        </button>
+        <div className="reminders-heading-right">
+          <div className="study-nudge-badge">
+            <img
+              src="/assets/art/go-study-nudge.jpg"
+              alt="Playful Go Study reminder illustration"
+            />
+            <span>Gentle focus nudge</span>
+          </div>
+          <button className="primary-button" onClick={() => onReminder()}>
+            <Plus size={16} />
+            New reminder
+          </button>
+        </div>
       </div>
+
       <div className="reminder-overview">
-        <div>
-          <span className="action-icon peach">
-            <CalendarDays size={22} />
+        <div className="stat-tile">
+          <span className="action-icon honey">
+            <CalendarDays size={20} />
           </span>
-          <strong>{w.data.reminders.filter(r => !r.completed).length}</strong>
-          <span>Upcoming reminders</span>
+          <div>
+            <strong>{w.data.reminders.filter(r => !r.completed).length}</strong>
+            <span>Upcoming reminders</span>
+          </div>
         </div>
-        <div>
+        <div className="stat-tile">
           <span className="action-icon sage">
-            <Check size={22} />
+            <Check size={20} />
           </span>
-          <strong>{w.data.reminders.filter(r => r.completed).length}</strong>
-          <span>Little things completed</span>
+          <div>
+            <strong>{w.data.reminders.filter(r => r.completed).length}</strong>
+            <span>Little things completed</span>
+          </div>
         </div>
-        <div>
-          <span className="action-icon purple">
-            <RefreshCw size={21} />
+        <div className="stat-tile">
+          <span className="action-icon blush">
+            <RefreshCw size={19} />
           </span>
-          <strong>
-            {w.data.reminders.filter(r => r.recurrence !== "none").length}
-          </strong>
-          <span>Recurring routines</span>
+          <div>
+            <strong>
+              {w.data.reminders.filter(r => r.recurrence !== "none").length}
+            </strong>
+            <span>Recurring routines</span>
+          </div>
         </div>
       </div>
+
       <div className="module-toolbar">
         <div className="filter-tabs">
           {["Upcoming", "Completed"].map(t => (
@@ -861,16 +968,17 @@ export function RemindersPage({
           Times shown in your local timezone
         </span>
       </div>
+
       <div className="reminder-timeline">
         {groups.map(group => (
           <section key={group}>
             <div className="timeline-day">
-              {group}
-              <span>
+              <span>{group}</span>
+              <span className="timeline-count">
                 {list.filter(r => dayLabel(r.dueAt) === group).length}
               </span>
             </div>
-            <div className="panel">
+            <div className="panel reminder-group-panel">
               {list
                 .filter(r => dayLabel(r.dueAt) === group)
                 .map(r => (
@@ -894,44 +1002,55 @@ export function RemindersPage({
                       onClick={() => onReminder(r)}
                     >
                       <strong>{r.title}</strong>
-                      <span>
-                        {r.recurrence !== "none" && (
-                          <>
-                            <RefreshCw size={11} />
-                            {r.recurrence}
-                          </>
-                        )}
-                      </span>
+                      {r.recurrence !== "none" && (
+                        <span className="recurrence-pill">
+                          <RefreshCw size={11} />
+                          {r.recurrence}
+                        </span>
+                      )}
                     </button>
                     <span className="reminder-time">
                       <Clock3 size={13} />
                       {timeLabel(r.dueAt)}
                     </span>
-                    <button
-                      className="icon-button"
-                      onClick={() => onReminder(r)}
-                      aria-label="Edit reminder"
-                    >
-                      <Pencil size={15} />
-                    </button>
-                    <button
-                      className="icon-button"
-                      onClick={() => setDeleting(r)}
-                      aria-label="Delete reminder"
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    <div className="reminder-row-actions">
+                      <button
+                        className="icon-button"
+                        onClick={() => onReminder(r)}
+                        aria-label="Edit reminder"
+                      >
+                        <Pencil size={15} />
+                      </button>
+                      <button
+                        className="icon-button"
+                        onClick={() => setDeleting(r)}
+                        aria-label="Delete reminder"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
                   </div>
                 ))}
             </div>
           </section>
         ))}
       </div>
+
       {!list.length && (
         <div className="panel">
           <EmptyState
             icon={
               tab === "Completed" ? <Check size={24} /> : <Bell size={24} />
+            }
+            imageSrc={
+              tab === "Completed"
+                ? "/assets/art/winking-panda.jpg"
+                : "/assets/art/cozy-rest-cat.jpg"
+            }
+            imageAlt={
+              tab === "Completed"
+                ? "Cheerful panda celebrating progress"
+                : "Resting cat taking a well-earned break"
             }
             title={
               tab === "Completed"
@@ -954,8 +1073,9 @@ export function RemindersPage({
           />
         </div>
       )}
+
       <div className="info-strip">
-        <Bell size={17} />
+        <Bell size={18} />
         <div>
           <strong>A gentle nudge, not another distraction.</strong>
           <p>
@@ -965,6 +1085,7 @@ export function RemindersPage({
           </p>
         </div>
       </div>
+
       {deleting && (
         <Modal
           title="Delete this reminder?"
@@ -1005,10 +1126,12 @@ export function SettingsPage({ w, onLogin }: Shared & { onLogin: () => void }) {
       ? Notification.permission
       : "unsupported"
   );
+
   useEffect(
     () => setName(w.data.preferences.name || w.auth.user?.name || ""),
     [w.isSample, w.data.preferences.name]
   );
+
   const allowNotifications = async () => {
     if (typeof Notification === "undefined") {
       toast.error("This browser doesn't support desktop notifications");
@@ -1023,17 +1146,28 @@ export function SettingsPage({ w, onLogin }: Shared & { onLogin: () => void }) {
         "Notifications weren't allowed. You can change this in browser settings."
       );
   };
+
   return (
     <div className="settings-page page-enter">
-      <div className="page-heading">
-        <div>
+      <div className="settings-hero-card">
+        <div className="settings-hero-copy">
           <div className="greeting-eyebrow">
             <SlidersHorizontal size={14} /> MAKE MINDMATE YOURS
           </div>
           <h1>A space that feels like you.</h1>
-          <p>Your preferences, your privacy, your control.</p>
+          <p>
+            Customize your profile, light or dark study desk theme, memory,
+            voice playback, and privacy controls.
+          </p>
+        </div>
+        <div className="settings-hero-art">
+          <img
+            src="/assets/art/penguin-panda.jpg"
+            alt="Cute penguin and baby panda companions"
+          />
         </div>
       </div>
+
       <div className="settings-grid">
         <section className="panel settings-panel">
           <div className="panel-header">
@@ -1049,7 +1183,8 @@ export function SettingsPage({ w, onLogin }: Shared & { onLogin: () => void }) {
                   .split(" ")
                   .map(n => n[0])
                   .join("")
-                  .slice(0, 2) || "YO"}
+                  .slice(0, 2)
+                  .toUpperCase() || "YO"}
               </span>
               <div>
                 <strong>{name || "Your profile"}</strong>
@@ -1081,6 +1216,7 @@ export function SettingsPage({ w, onLogin }: Shared & { onLogin: () => void }) {
             </form>
           </div>
         </section>
+
         <section className="panel settings-panel">
           <div className="panel-header">
             <h2>Your experience</h2>
@@ -1089,12 +1225,12 @@ export function SettingsPage({ w, onLogin }: Shared & { onLogin: () => void }) {
           <div className="settings-row">
             <div>
               <strong>Appearance</strong>
-              <p>A little light, or a little dark.</p>
+              <p>Warm oat stationery light, or cozy evening dark.</p>
             </div>
             <button className="theme-selector" onClick={toggleTheme}>
-              {theme === "light" ? <Sun size={15} /> : <Moon size={15} />}{" "}
-              {theme === "light" ? "Light" : "Dark"}
-              <ChevronDown size={12} />
+              {theme === "light" ? <Sun size={15} /> : <Moon size={15} />}
+              <span>{theme === "light" ? "Light" : "Dark"}</span>
+              <ChevronDown size={13} />
             </button>
           </div>
           <div className="settings-row">
@@ -1136,6 +1272,7 @@ export function SettingsPage({ w, onLogin }: Shared & { onLogin: () => void }) {
             </button>
           </div>
         </section>
+
         <section className="panel settings-panel">
           <div className="panel-header">
             <h2>Thoughtful notifications</h2>
@@ -1192,10 +1329,20 @@ export function SettingsPage({ w, onLogin }: Shared & { onLogin: () => void }) {
             in-app inbox keeps notifications until you return.
           </p>
         </section>
-        <section className="panel settings-panel">
-          <div className="panel-header">
-            <h2>Privacy & your data</h2>
-            <ShieldCheck size={17} />
+
+        <section className="panel settings-panel privacy-panel">
+          <div className="privacy-art-banner">
+            <img
+              src="/assets/art/nazar-pattern.jpg"
+              alt="Protective blue floral pattern"
+            />
+            <div className="privacy-art-overlay">
+              <ShieldCheck size={18} />
+              <div>
+                <h2>Privacy & your data</h2>
+                <span>Protected by private per-user isolation</span>
+              </div>
+            </div>
           </div>
           <div className="settings-row">
             <div>
@@ -1251,6 +1398,7 @@ export function SettingsPage({ w, onLogin }: Shared & { onLogin: () => void }) {
           </div>
         </section>
       </div>
+
       {deleting && (
         <Modal
           title="Delete your MindMate account?"
@@ -1315,6 +1463,7 @@ export function HelpPage({ w, onLogin }: Shared & { onLogin: () => void }) {
       a: "MindMate uses secure managed Manus authentication rather than maintaining a second password database. Continue to the identity provider to sign up, sign in, or use its account recovery options.",
     },
   ];
+
   return (
     <div className="page-enter">
       <div className="page-heading">
@@ -1323,20 +1472,30 @@ export function HelpPage({ w, onLogin }: Shared & { onLogin: () => void }) {
             <HelpCircle size={14} /> A LITTLE HELP GOES A LONG WAY
           </div>
           <h1>Let’s make things clearer.</h1>
-          <p>Everything you need to feel at home with MindMate.</p>
+          <p>Everything you need to feel right at home with MindMate.</p>
         </div>
       </div>
+
       <div className="help-grid">
-        <section className="panel">
-          <div className="panel-header">
-            <h2>Good questions, clear answers</h2>
-            <MessageSquare size={17} />
+        <section className="panel faq-panel">
+          <div className="faq-banner">
+            <img
+              src="/assets/art/curious-questions.jpg"
+              alt="Curious character thinking through questions"
+            />
+            <div>
+              <h2>Good questions, clear answers</h2>
+              <p>
+                Straightforward explanations of how MindMate handles AI,
+                documents, memory, and privacy.
+              </p>
+            </div>
           </div>
           <div className="faq-list">
             {faqs.map((f, i) => (
               <div className="faq" key={f.q}>
                 <button onClick={() => setExpanded(expanded === i ? null : i)}>
-                  {f.q}
+                  <span>{f.q}</span>
                   <ChevronDown
                     size={16}
                     className={expanded === i ? "rotated" : ""}
@@ -1347,11 +1506,20 @@ export function HelpPage({ w, onLogin }: Shared & { onLogin: () => void }) {
             ))}
           </div>
         </section>
-        <div>
+
+        <div className="help-side-column">
           <section className="panel integration-panel">
-            <div className="panel-header">
-              <h2>Your connections</h2>
-              <ShieldCheck size={17} />
+            <div className="integration-header">
+              <div className="helper-badge-art">
+                <img
+                  src="/assets/art/chibi-helper.jpg"
+                  alt="Chibi helper checking workspace status"
+                />
+              </div>
+              <div>
+                <h2>Your connections</h2>
+                <p>Live status for your current workspace</p>
+              </div>
             </div>
             {[
               { label: "Secure authentication", value: !!w.auth.user },
@@ -1387,23 +1555,28 @@ export function HelpPage({ w, onLogin }: Shared & { onLogin: () => void }) {
               account.
             </p>
           </section>
+
           <div className="help-note">
-            <BrandMark />
-            <h3>A more personal assistant.</h3>
-            <p>
-              Your life, your information,
-              <br />
-              one intelligent assistant.
-            </p>
-            <button
-              className="primary-button"
-              onClick={() => {
-                if (!w.switchPersonal()) onLogin();
-              }}
-            >
-              Open your workspace
-              <ArrowRight size={15} />
-            </button>
+            <div className="help-note-copy">
+              <BrandMark />
+              <h3>A more personal assistant.</h3>
+              <p>Your life, your information, one intelligent assistant.</p>
+              <button
+                className="primary-button"
+                onClick={() => {
+                  if (!w.switchPersonal()) onLogin();
+                }}
+              >
+                Open your workspace
+                <ArrowRight size={15} />
+              </button>
+            </div>
+            <div className="help-peeking-art" aria-hidden="true">
+              <img
+                src="/assets/art/peeking-friends.jpg"
+                alt=""
+              />
+            </div>
           </div>
         </div>
       </div>
