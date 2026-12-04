@@ -1,0 +1,1 @@
+{"routes":[{"path":"/","title":"Dashboard"},{"path":"/chat","title":"AI Chat"},{"path":"/documents","title":"Documents"},{"path":"/memory","title":"Smart Memory"},{"path":"/reminders","title":"Reminders"},{"path":"/settings","title":"Settings"},{"path":"/help","title":"Help & Support"}]}

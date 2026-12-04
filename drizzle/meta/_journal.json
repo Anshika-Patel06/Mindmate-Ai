@@ -8,6 +8,20 @@
       "when": 1788785580464,
       "tag": "0000_initial_users",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1796375991803,
+      "tag": "0001_colossal_polaris",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1796376990872,
+      "tag": "0002_outgoing_skin",
+      "breakpoints": true
     }
   ]
 }
