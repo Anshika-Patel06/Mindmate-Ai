@@ -209,6 +209,84 @@ describe("MindMate real database integration (isolated fixtures, mocked AI)", ()
       vi.mocked(askGemini).mock.calls.at(-1)?.[0].messages[0].content
     ).not.toContain("Launch deadline: December 18");
   });
+  it("attaches PDF and image files in an ongoing conversation, persists them on messages, and preserves them for follow-up questions", async () => {
+    const started = await caller(first).chat({
+      message: "Starting an ongoing project discussion",
+    });
+    const pdfId = crypto.randomUUID();
+    const imgId = crypto.randomUUID();
+    await db.insert(workspaceDocuments).values([
+      {
+        id: pdfId,
+        userId: first.id,
+        name: "roadmap.pdf",
+        type: "application/pdf",
+        size: 120,
+        pages: 2,
+        extractedText: "[Page 1] Secret milestone code: AURORA-42",
+        originalBytes: "JVBERi0xLjQK",
+      },
+      {
+        id: imgId,
+        userId: first.id,
+        name: "sketch.png",
+        type: "image/png",
+        size: 64,
+        pages: null,
+        extractedText: "[Image attachment: sketch.png]",
+        originalBytes: "iVBORw0KGgo=",
+      },
+    ]);
+
+    const withFiles = await caller(first).chat({
+      conversationId: started.conversationId,
+      message: "What is the milestone code and what is in the sketch?",
+      documentIds: [pdfId, imgId],
+    });
+    expect(withFiles.conversationId).toBe(started.conversationId);
+
+    const turnCall = vi.mocked(askGemini).mock.calls.at(-1)?.[0];
+    expect(String(turnCall?.messages[0].content)).toContain("AURORA-42");
+    const userTurn = turnCall?.messages.at(-1);
+    expect(Array.isArray(userTurn?.content)).toBe(true);
+    expect(
+      (userTurn?.content as Array<{ type: string; image_url?: { url: string } }>).some(
+        p => p.type === "image_url" && p.image_url?.url === "data:image/png;base64,iVBORw0KGgo="
+      )
+    ).toBe(true);
+
+    // Simulate page reload: messages query must return persisted attachments
+    const reloaded = await caller(first).messages({
+      conversationId: started.conversationId,
+    });
+    const attachedUserMsg = reloaded.find(
+      m => m.role === "user" && m.content.includes("milestone code")
+    );
+    expect(attachedUserMsg?.attachments?.map(a => a.name)).toEqual([
+      "roadmap.pdf",
+      "sketch.png",
+    ]);
+    expect(attachedUserMsg?.attachments?.[1].isImage).toBe(true);
+
+    // Follow-up turn without re-attaching must still receive both PDF text and earlier image
+    await caller(first).chat({
+      conversationId: started.conversationId,
+      message: "Repeat the milestone code from earlier",
+    });
+    const followUpCall = vi.mocked(askGemini).mock.calls.at(-1)?.[0];
+    expect(String(followUpCall?.messages[0].content)).toContain("AURORA-42");
+    const earlierUserMsgInFollowUp = followUpCall?.messages.find(
+      m => m.role === "user" && Array.isArray(m.content)
+    );
+    expect(earlierUserMsgInFollowUp).toBeDefined();
+
+    // Documents library reflects the single stored files with image flag
+    const docs = (await caller(first).get()).documents;
+    expect(docs.find(d => d.id === imgId)).toMatchObject({
+      type: "png",
+      isImage: true,
+    });
+  });
   it("connects One Question to reminders, memories, document excerpts, and prior conversations", async () => {
     await caller(first).saveReminder({
       title: "Review the project proposal",

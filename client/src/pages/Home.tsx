@@ -41,20 +41,25 @@ import {
   EmptyState,
   Modal,
   SourceIcon,
+  AuthenticatedImage,
 } from "@/components/mindmate/ui";
 import { useTheme } from "@/contexts/ThemeContext";
-import { useWorkspace } from "@/lib/useWorkspace";
+import { authRequestHeaders, useWorkspace } from "@/lib/useWorkspace";
 import {
   dayLabel,
   timeLabel,
   formatBytes,
+  isImageExtension,
+  validateAttachmentFile,
+  ACCEPTED_FILE_INPUT,
+  type ChatAttachment,
+  type PendingAttachment,
   type Memory,
   type Reminder,
   type DocumentItem,
   type Source,
 } from "@/lib/workspace";
 import { startLogin } from "@/const";
-import { COOKIE_NAME } from "@shared/const";
 
 const nav = [
   { path: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -63,21 +68,6 @@ const nav = [
   { path: "/memory", label: "Smart Memory", icon: Brain },
   { path: "/reminders", label: "Reminders", icon: Bell },
 ];
-
-function requestHeaders(): Record<string, string> {
-  try {
-    const raw = sessionStorage.getItem("manus-cookie");
-    const prefix = `${COOKIE_NAME}=`;
-    const token = raw
-      ?.split(";")
-      .find(s => s.trim().startsWith(prefix))
-      ?.trim()
-      .slice(prefix.length);
-    return token ? { Authorization: `Bearer ${token}` } : {};
-  } catch {
-    return {};
-  }
-}
 
 function localDateValue(date: Date) {
   const d = new Date(date);
@@ -128,6 +118,7 @@ export default function Home() {
     all: boolean;
     web: boolean;
     docs: string[];
+    pendingFiles?: PendingAttachment[];
   } | null>(null);
   const notified = useRef(new Set<string>());
 
@@ -189,7 +180,14 @@ export default function Home() {
     if (!queued) return;
     const current = queued;
     setQueued(null);
-    w.send(current.text, current.web, current.all, current.docs).then(ok => {
+    w.send(
+      current.text,
+      current.web,
+      current.all,
+      current.docs,
+      false,
+      current.pendingFiles || []
+    ).then(ok => {
       if (!ok) setInitialMessage(current.text);
     });
   }, [queued]);
@@ -238,7 +236,8 @@ export default function Home() {
     prompt?: string,
     all = false,
     docId?: string,
-    web = false
+    web = false,
+    pendingFiles: PendingAttachment[] = []
   ) => {
     if (w.pending) {
       toast.info("Let MindMate finish this thought first.");
@@ -248,25 +247,55 @@ export default function Home() {
     w.newChat();
     setInitialMessage(prompt || "");
     setInitialAll(all);
-    if (prompt) {
+    if (prompt || pendingFiles.length > 0) {
       if (!requirePersonal()) {
         sessionStorage.setItem("mindmate-pending-all", String(all));
         return;
       }
       setInitialMessage("");
-      setQueued({ text: prompt, all, web, docs: docId ? [docId] : [] });
+      setQueued({
+        text: prompt || "",
+        all,
+        web,
+        docs: docId ? [docId] : [],
+        pendingFiles,
+      });
     }
   };
 
-  const sendChat = (text: string, web: boolean, all: boolean) => {
+  const sendChat = async (
+    text: string,
+    web: boolean,
+    all: boolean,
+    pendingFiles: PendingAttachment[] = []
+  ) => {
     if (!requirePersonal()) {
       setInitialMessage(text);
-      return;
+      return false;
     }
     setInitialMessage("");
     sessionStorage.removeItem("mindmate-pending-prompt");
-    w.send(text, web, all).then(ok => {
-      if (!ok) setInitialMessage(text);
+    const ok = await w.send(text, web, all, [], false, pendingFiles);
+    if (!ok) setInitialMessage(text);
+    return ok;
+  };
+
+  const openAttachment = (att: ChatAttachment) => {
+    const existing = w.data.documents.find(d => d.id === att.id);
+    if (existing) {
+      setDocument(existing);
+      return;
+    }
+    setDocument({
+      id: att.id,
+      name: att.name,
+      type: att.type,
+      mimeType: att.mimeType,
+      isImage: att.isImage,
+      size: att.size,
+      pages: att.pages,
+      summary: null,
+      createdAt: new Date(),
     });
   };
 
@@ -316,25 +345,12 @@ export default function Home() {
     setUploading(true);
     try {
       for (const file of Array.from(files).slice(0, 5)) {
-        const extension = file.name.split(".").pop()?.toLowerCase();
-        if (!["pdf", "docx", "txt"].includes(extension || "")) {
-          toast.error(`${file.name}: please choose a PDF, DOCX or TXT file.`);
+        const check = validateAttachmentFile(file);
+        if (!check.ok) {
+          toast.error(check.error);
           continue;
         }
-        if (file.size > 10 * 1024 * 1024) {
-          toast.error(`${file.name} exceeds the 10 MB limit.`);
-          continue;
-        }
-        const form = new FormData();
-        form.append("file", file);
-        const response = await fetch("/api/documents/upload", {
-          method: "POST",
-          headers: requestHeaders(),
-          credentials: "include",
-          body: form,
-        });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || "Upload failed");
+        await w.uploadDocumentFile(file);
         toast.success(`${file.name} is ready to explore.`);
       }
       await w.refresh();
@@ -363,7 +379,7 @@ export default function Home() {
     }
     try {
       const response = await fetch(`/api/documents/${d.id}/download`, {
-        headers: requestHeaders(),
+        headers: authRequestHeaders(),
         credentials: "include",
       });
       if (!response.ok) throw new Error("This document couldn't be downloaded");
@@ -750,12 +766,12 @@ export default function Home() {
               {path === "/chat" && (
                 <ChatPage
                   w={w}
-                  onUpload={upload}
                   initialValue={initialMessage}
                   initialAll={initialAll}
                   onSend={sendChat}
                   onOpen={openChat}
                   onSource={openSource}
+                  onOpenAttachment={openAttachment}
                 />
               )}
               {path === "/documents" && (
@@ -792,7 +808,7 @@ export default function Home() {
         ref={fileInput}
         type="file"
         multiple
-        accept=".pdf,.docx,.txt"
+        accept={ACCEPTED_FILE_INPUT}
         className="hidden"
         onChange={e => {
           if (e.target.files) uploadFiles(e.target.files);
@@ -1118,33 +1134,55 @@ export default function Home() {
           onClose={() => setDocument(null)}
         >
           <div className="document-preview">
+            {(document.isImage || isImageExtension(document.type)) && (
+              <div className="doc-modal-image-wrap">
+                <AuthenticatedImage
+                  documentId={document.id}
+                  alt={document.name}
+                  className="doc-modal-image"
+                />
+              </div>
+            )}
             <div className="doc-preview-title">
               <FileText size={20} />
               <strong>
                 {w.isSample
                   ? "Sample document overview"
-                  : "Your document is ready"}
+                  : document.isImage || isImageExtension(document.type)
+                    ? "Your image is ready"
+                    : "Your document is ready"}
               </strong>
             </div>
             <p>
               {document.summary ||
                 (w.isSample
                   ? "Example content for the sample workspace."
-                  : "Ask MindMate to summarize this document, answer a specific question, or find key dates and tasks.")}
+                  : document.isImage || isImageExtension(document.type)
+                    ? "Ask MindMate to analyze this image, read text inside it, or answer visual questions."
+                    : "Ask MindMate to summarize this document, answer a specific question, or find key dates and tasks.")}
             </p>
           </div>
           <div className="document-prompts">
-            {[
-              "Summarize this document",
-              "What are the important deadlines?",
-              "What are the key action items?",
-            ].map(text => (
+            {(document.isImage || isImageExtension(document.type)
+              ? [
+                  "Describe what is in this image",
+                  "Extract any text or key details from this image",
+                  "What are the main takeaways from this image?",
+                ]
+              : [
+                  "Summarize this document",
+                  "What are the important deadlines?",
+                  "What are the key action items?",
+                ]
+            ).map(text => (
               <button
                 key={text}
                 onClick={() => {
                   const d = document;
                   setDocument(null);
-                  if (w.isSample) {
+                  if (path === "/chat" && !w.isSample && w.conversationId) {
+                    w.send(text, false, false, [d.id]);
+                  } else if (w.isSample) {
                     startChat(`I'd like help with a document. ${text}`, false);
                   } else startChat(text, false, d.id);
                 }}
@@ -1168,16 +1206,29 @@ export default function Home() {
               onClick={() => {
                 const d = document;
                 setDocument(null);
+                if (path === "/chat" && !w.isSample && w.conversationId) {
+                  w.send(
+                    d.isImage || isImageExtension(d.type)
+                      ? "Help me analyze this image"
+                      : "Help me understand this document",
+                    false,
+                    false,
+                    [d.id]
+                  );
+                  return;
+                }
                 startChat(
                   w.isSample
                     ? "Help me understand a document"
-                    : "Help me understand this document",
+                    : d.isImage || isImageExtension(d.type)
+                      ? "Help me analyze this image"
+                      : "Help me understand this document",
                   false,
                   w.isSample ? undefined : d.id
                 );
               }}
             >
-              Ask about this document
+              Ask about this file
               <ArrowRight size={15} />
             </button>
           </div>

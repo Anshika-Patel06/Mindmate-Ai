@@ -1,15 +1,64 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
+import { COOKIE_NAME } from "@shared/const";
 import {
   emptyWorkspace,
   loadSample,
+  type ChatAttachment,
   type ChatMessage,
+  type PendingAttachment,
   type WorkspaceData,
 } from "./workspace";
 
 const api = trpc.workspace;
+const ACTIVE_CHAT_STORAGE_KEY = "mindmate-active-conversation";
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function authRequestHeaders(): Record<string, string> {
+  try {
+    const raw = sessionStorage.getItem("manus-cookie");
+    const prefix = `${COOKIE_NAME}=`;
+    const token = raw
+      ?.split(";")
+      .find(s => s.trim().startsWith(prefix))
+      ?.trim()
+      .slice(prefix.length);
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
+  }
+}
+
+function readPersistedConversationId(): string | undefined {
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get("c");
+    if (fromUrl && UUID_PATTERN.test(fromUrl)) return fromUrl;
+    const fromSession = sessionStorage.getItem(ACTIVE_CHAT_STORAGE_KEY);
+    if (fromSession && UUID_PATTERN.test(fromSession)) return fromSession;
+  } catch {
+    // ignore storage errors
+  }
+  return undefined;
+}
+
+function persistConversationId(id: string | undefined) {
+  try {
+    if (id) sessionStorage.setItem(ACTIVE_CHAT_STORAGE_KEY, id);
+    else sessionStorage.removeItem(ACTIVE_CHAT_STORAGE_KEY);
+    if (window.location.pathname === "/chat") {
+      const target = id ? `/chat?c=${encodeURIComponent(id)}` : "/chat";
+      if (`${window.location.pathname}${window.location.search}` !== target) {
+        window.history.replaceState(null, "", target);
+      }
+    }
+  } catch {
+    // ignore history/storage errors
+  }
+}
+
 export function useWorkspace() {
   const auth = useAuth();
   const utils = trpc.useUtils();
@@ -18,9 +67,16 @@ export function useWorkspace() {
   );
   const [sample, setSample] = useState(loadSample);
   const [selectedDocuments, setSelectedDocuments] = useState<string[]>([]);
-  const [conversationId, setConversationId] = useState<string | undefined>();
+  const [conversationId, setConversationId] = useState<string | undefined>(() =>
+    localStorage.getItem("mindmate-workspace-mode") === "personal"
+      ? readPersistedConversationId()
+      : undefined
+  );
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loadingChat, setLoadingChat] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
+  const prevUserId = useRef<number | undefined>(undefined);
+  const restoredConversation = useRef(false);
   const [reminderDraft, setReminderDraft] = useState<{
     title: string;
     dueAt: string;
@@ -57,10 +113,49 @@ export function useWorkspace() {
       "mindmate-workspace-mode",
       isSample ? "sample" : "personal"
     );
-    setConversationId(undefined);
-    setSelectedDocuments([]);
-    setMessages([]);
+    if (isSample) {
+      setConversationId(undefined);
+      setSelectedDocuments([]);
+      setMessages([]);
+      restoredConversation.current = false;
+      return;
+    }
+    if (
+      prevUserId.current !== undefined &&
+      auth.user?.id !== undefined &&
+      prevUserId.current !== auth.user.id
+    ) {
+      setConversationId(undefined);
+      setSelectedDocuments([]);
+      setMessages([]);
+      persistConversationId(undefined);
+      restoredConversation.current = false;
+    }
+    if (auth.user?.id !== undefined) {
+      prevUserId.current = auth.user.id;
+    }
   }, [isSample, auth.user?.id]);
+
+  useEffect(() => {
+    if (isSample || !auth.user || restoredConversation.current) return;
+    const savedId = conversationId || readPersistedConversationId();
+    restoredConversation.current = true;
+    if (!savedId) return;
+    setLoadingChat(true);
+    setConversationId(savedId);
+    utils.workspace.messages
+      .fetch({ conversationId: savedId })
+      .then(list => {
+        setMessages(list);
+        persistConversationId(savedId);
+      })
+      .catch(() => {
+        setConversationId(undefined);
+        setMessages([]);
+        persistConversationId(undefined);
+      })
+      .finally(() => setLoadingChat(false));
+  }, [auth.user?.id, isSample]);
   useEffect(() => {
     localStorage.setItem(
       "mindmate-sample-workspace-v1",
@@ -102,11 +197,13 @@ export function useWorkspace() {
     setSelectedDocuments([]);
     setMessages([]);
     setReminderDraft(null);
+    persistConversationId(undefined);
   };
   const openConversation = async (id: string) => {
     if (isSample) return false;
     setLoadingChat(true);
     setConversationId(id);
+    persistConversationId(id);
     setSelectedDocuments([]);
     try {
       const list = await utils.workspace.messages.fetch({ conversationId: id });
@@ -119,29 +216,106 @@ export function useWorkspace() {
       setLoadingChat(false);
     }
   };
+  const uploadDocumentFile = async (file: File): Promise<ChatAttachment> => {
+    const form = new FormData();
+    form.append("file", file);
+    const response = await fetch("/api/documents/upload", {
+      method: "POST",
+      headers: authRequestHeaders(),
+      credentials: "include",
+      body: form,
+    });
+    let result: any = {};
+    try {
+      result = await response.json();
+    } catch {
+      // non-JSON response
+    }
+    if (!response.ok) {
+      throw new Error(
+        result.error || `Could not upload ${file.name} (${response.status})`
+      );
+    }
+    return {
+      id: result.id,
+      name: result.name || file.name,
+      type: result.type,
+      mimeType: result.mimeType || file.type,
+      size: result.size ?? file.size,
+      pages: result.pages ?? null,
+      isImage: Boolean(result.isImage),
+    };
+  };
   const send = async (
     text: string,
     web: boolean,
     allInformation: boolean,
     documentIds: string[] = [],
-    regenerate = false
+    regenerate = false,
+    pendingFiles: PendingAttachment[] = []
   ) => {
-    if (!auth.user || chat.isPending) return false;
+    if (!auth.user || chat.isPending || uploadStatus) return false;
     setIsSample(false);
+    restoredConversation.current = true;
     const before = messages;
-    const contextDocs = documentIds.length ? documentIds : selectedDocuments;
-    if (documentIds.length) setSelectedDocuments(documentIds);
+    const optimisticAttachments: ChatAttachment[] = pendingFiles.map(att => ({
+      id: att.localId,
+      name: att.name,
+      type: att.type,
+      mimeType:
+        att.file.type ||
+        (att.isImage ? `image/${att.type}` : "application/octet-stream"),
+      size: att.size,
+      pages: null,
+      isImage: att.isImage,
+      previewUrl: att.previewUrl,
+    }));
+    const displayMessage =
+      text.trim() ||
+      (pendingFiles.length === 1
+        ? "Please analyze this attached file."
+        : pendingFiles.length > 1
+          ? "Please analyze these attached files."
+          : "");
     if (!regenerate)
       setMessages(prev => [
         ...prev,
         {
           id: `pending-${Date.now()}`,
           role: "user",
-          content: text,
+          content: displayMessage,
           createdAt: new Date(),
+          ...(optimisticAttachments.length
+            ? { attachments: optimisticAttachments }
+            : {}),
         },
       ]);
     try {
+      const uploadedIds: string[] = [];
+      if (pendingFiles.length > 0) {
+        for (let idx = 0; idx < pendingFiles.length; idx++) {
+          const att = pendingFiles[idx];
+          setUploadStatus(
+            pendingFiles.length === 1
+              ? `Uploading & processing ${att.name}…`
+              : `Uploading & processing file ${idx + 1} of ${pendingFiles.length} (${att.name})…`
+          );
+          const uploaded = await uploadDocumentFile(att.file);
+          uploadedIds.push(uploaded.id);
+        }
+        setUploadStatus(
+          pendingFiles.length === 1
+            ? "Reading your file & generating response…"
+            : "Reading your files & generating response…"
+        );
+      }
+      const contextDocs = Array.from(
+        new Set([
+          ...uploadedIds,
+          ...(documentIds.length ? documentIds : selectedDocuments),
+        ])
+      );
+      if (documentIds.length) setSelectedDocuments(documentIds);
       const result = await chat.mutateAsync({
         conversationId,
         message: text,
@@ -152,6 +326,7 @@ export function useWorkspace() {
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
       setConversationId(result.conversationId);
+      persistConversationId(result.conversationId);
       setMessages(
         await utils.workspace.messages.fetch({
           conversationId: result.conversationId,
@@ -171,6 +346,8 @@ export function useWorkspace() {
       setMessages(before);
       toast.error(e.message || "MindMate couldn't respond. Please try again.");
       return false;
+    } finally {
+      setUploadStatus(null);
     }
   };
   const saveMemory = (value: {
@@ -350,7 +527,9 @@ export function useWorkspace() {
     messages,
     conversationId,
     loadingChat,
-    pending: chat.isPending,
+    uploadStatus,
+    pending: chat.isPending || Boolean(uploadStatus),
+    uploadDocumentFile,
     reminderDraft,
     setReminderDraft,
     saveMemory,

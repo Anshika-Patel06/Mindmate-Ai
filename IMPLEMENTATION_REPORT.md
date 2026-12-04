@@ -67,9 +67,10 @@ All 17 uploaded images were reviewed carefully. **14 images** were prepared clea
 
 ### Automated Backend, Database & Build Verification
 - `pnpm check`: **Passed** with zero TypeScript errors.
-- `pnpm test`: **All 26 tests passed across 4 test suites** (`server/auth.logout.test.ts`, `server/platform.test.ts`, `server/mindmate/backend.test.ts`, `server/mindmate/integration.test.ts`), verifying:
+- `pnpm test`: **All 29 tests passed across 4 test suites** (`server/auth.logout.test.ts`, `server/platform.test.ts`, `server/mindmate/backend.test.ts`, `server/mindmate/integration.test.ts`), verifying:
   - Authenticated session & logout-cookie handling and unauthenticated `401` rejection.
   - Real MySQL persistence & strict per-user isolation for conversations, messages, memories, documents, reminders, and preferences.
+  - Ongoing-chat attachment persistence on `workspace_messages.attachments`, PDF/DOCX/TXT/PNG/JPG/JPEG validation (including real image magic bytes), conversation-wide follow-up attachment context, multimodal `image_url` vision payloads, and strict per-user attachment ownership isolation.
   - Deliberate memory retrieval & memory-off switch enforcement.
   - Safe answer regeneration without duplicating user messages, and no orphan records on AI failure.
   - Real PDF (`pdf-parse`), DOCX (`mammoth`), and TXT extraction, MIME/10 MB validation, malformed/binary rejection, and authorized document grounding.
@@ -92,9 +93,46 @@ Audited rendered pages and screenshots across **Desktop (1440×900)**, **Dark Mo
 
 ---
 
-## 5. Remaining Limitations & Authorization Notes
+## 5. Ongoing-Chat File Attachment Fix (ChatGPT-Style Workflow)
+
+### Root Causes Resolved
+1. **Global Documents redirect on attach**: Clicking `Attach` in the chat composer previously triggered the Documents page upload flow instead of staging files inside the active chat composer.
+2. **Missing image & multimodal AI support**: Upload validation and Gemini message formatting only accepted PDF/DOCX/TXT text and lacked PNG/JPG/JPEG validation, authenticated image previews, and multimodal `image_url` payloads.
+3. **Missing persistence & follow-up continuity**: `workspace_messages` had no `attachments` column, follow-up turns did not inherit earlier attachments from the same conversation, and refreshing `/chat` lost the currently open conversation ID.
+
+### Key Changes Implemented
+- **Database & Schema (`drizzle/schema.ts`, `drizzle/0003_amazing_lord_hawal.sql`)**: Added nullable `attachments` JSON column on `workspace_messages` to persist attached file metadata (`id`, `name`, `type`, `mimeType`, `size`, `pages`, `isImage`) per user message.
+- **Backend Upload, Deduplication & Multimodal AI (`server/mindmate/documents.ts`, `http.ts`, `ai.ts`, `router.ts`)**:
+  - Added PNG, JPG, and JPEG support with magic-byte validation up to 10 MB alongside PDF, DOCX, and TXT.
+  - Added per-user byte-content deduplication in `POST /api/documents/upload` so identical files reuse the existing stored document row instead of duplicating copies in Documents.
+  - Added `?inline=1` authenticated preview support on `GET /api/documents/:id/download`.
+  - Extended `askGemini` (`gemini-3.5-flash-lite`) to send multimodal `image_url` payloads for attached images and full extracted text for PDF/DOCX/TXT, automatically carrying forward earlier attachments from the same conversation (strictly scoped by `userId`) for follow-up questions.
+- **Frontend In-Conversation Experience (`client/src/lib/workspace.ts`, `useWorkspace.ts`, `components/mindmate/ui.tsx`, `pages/WorkspaceViews.tsx`, `Home.tsx`, `Dashboard.tsx`, `index.css`)**:
+  - Upgraded `Composer` with `+ Attach` button, drag-and-drop, clipboard paste, inline attachment preview strip (thumbnail/badge, filename, type, size, remove `×` button), inline validation error bar, and live processing status indicator.
+  - Clearing staged files immediately on Send (restoring them only on failure) eliminates any race condition on rapid consecutive turns.
+  - Persisted the active conversation in `/chat?c=<id>` + `sessionStorage` so page refresh reloads the exact conversation and all persisted attachments/thumbnails.
+  - Added an `Images` filter tab and authenticated image previews to the Documents library while keeping Documents independently accessible.
+
+### All 10 Required Scenarios Verified Live (Headless Chromium + Real MySQL + Real Gemini)
+| # | Test Scenario | Result |
+| --- | --- | --- |
+| 1 | Attach a PDF while an AI chat conversation is already open | **Passed** — staged inline in composer inside the active conversation |
+| 2 | Confirm the PDF appears inside the current chat | **Passed** — `deadline.pdf · PDF · 1 KB` preview card with remove button |
+| 3 | Ask a question about the PDF and verify AI uses actual content | **Passed** — Gemini answered exact `"December 18, 2026"` launch deadline from `deadline.pdf` |
+| 4 | Confirm file and message appear together in chat history | **Passed** — user message displays attached file card alongside prompt |
+| 5 | Attach an image and ask AI to analyze it | **Passed** — Gemini vision accurately identified `"a cute panda"` in `winking-panda.jpg` |
+| 6 | Attach a DOCX file and ask questions about it | **Passed** — Gemini answered `"review the proposal first"` from `notes.docx` |
+| 7 | Remove an attachment before sending and confirm it is not sent | **Passed** — removed file cleared from composer and absent from sent message |
+| 8 | Refresh the page and verify conversation and attachments remain accessible | **Passed** — `/chat?c=<id>` restored all 6 turns, all 3 attachments, and loaded image thumbnail |
+| 9 | Verify attaching a file does not redirect to Documents | **Passed** — URL stayed on `/chat?c=<id>` throughout staging, upload, and response |
+| 10 | Verify saving to Documents does not interrupt the ongoing conversation | **Passed** — all 3 files saved once in `/documents` (0 duplicates) while chat remained uninterrupted |
+| + | Follow-up recall, unsupported `.exe` error, and 375 px mobile layout | **Passed** — follow-up recalled PDF deadline without re-attaching; clear inline error shown for `.exe`; 0 px mobile overflow; 0 console/page/network errors |
+
+---
+
+## 6. Remaining Limitations & Authorization Notes
 
 - **No extra API keys needed** for the core website: managed MySQL, Manus OAuth, and server-side Gemini 3.5 Flash Lite + built-in web search are already wired through platform infrastructure.
 - **User sign-in & browser permissions**: Users sign in via Manus OAuth to unlock their private database-backed workspace; voice dictation and browser alerts require standard browser microphone/notification permissions.
-- **Unverified live-browser-only flows**: A live OAuth sign-in round-trip, live authenticated browser file upload, live microphone dictation/TTS audio playback, browser Notification popup delivery, and a live published Heartbeat execution were not exercised inside headless Chromium.
+- **Unverified live-browser-only flows**: A live OAuth sign-in round-trip, live microphone dictation/TTS audio playback, browser Notification popup delivery, and a live published Heartbeat execution were not exercised inside headless Chromium.
 - **Platform boundaries**: Closed-browser push/email notifications require a separate Web Push/email provider (not provisioned); scanned image-only PDFs require OCR (not connected); chat replies are non-streaming on the verified managed route.

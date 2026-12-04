@@ -114,6 +114,72 @@ describe("MindMate backend primitives", () => {
       extractDocument("fake.pdf", "application/pdf", Buffer.from("not a PDF"))
     ).rejects.toThrow("valid PDF");
   });
+  it("validates PNG and JPG/JPEG images by magic bytes and rejects spoofed image files", async () => {
+    expect(acceptedDocumentType("diagram.PNG", "image/png")).toBe("image/png");
+    expect(acceptedDocumentType("photo.jpg", "image/jpeg")).toBe("image/jpeg");
+    expect(acceptedDocumentType("photo.JPEG", "image/jpeg")).toBe("image/jpeg");
+    const validPng = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00,
+    ]);
+    await expect(
+      extractDocument("diagram.png", "image/png", validPng)
+    ).resolves.toEqual({
+      text: "[Image attachment: diagram.png]",
+      pages: null,
+    });
+    const validJpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    await expect(
+      extractDocument("photo.jpg", "image/jpeg", validJpg)
+    ).resolves.toEqual({
+      text: "[Image attachment: photo.jpg]",
+      pages: null,
+    });
+    await expect(
+      extractDocument("fake.png", "image/png", Buffer.from("not a png"))
+    ).rejects.toThrow("valid PNG");
+    await expect(
+      extractDocument("fake.jpg", "image/jpeg", Buffer.from("not a jpg"))
+    ).rejects.toThrow("valid JPG/JPEG");
+  });
+  it("sends multimodal image_url content parts to Gemini intact", async () => {
+    vi.stubEnv("MANUS_API_URL", "https://api.example");
+    vi.stubEnv("MANUS_API_KEY", "server-test-key");
+    const request = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: "I see a smiling panda." } }],
+        })
+      )
+    );
+    vi.stubGlobal("fetch", request);
+    const result = await askGemini({
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "What is in this photo?" },
+            {
+              type: "image_url",
+              image_url: {
+                url: "data:image/jpeg;base64,/9j/4AAQ",
+                detail: "auto",
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const body = JSON.parse(request.mock.calls[0]?.[1]?.body as string);
+    expect(Array.isArray(body.messages[0].content)).toBe(true);
+    expect(body.messages[0].content[1]).toEqual({
+      type: "image_url",
+      image_url: {
+        url: "data:image/jpeg;base64,/9j/4AAQ",
+        detail: "auto",
+      },
+    });
+    expect(result.content).toBe("I see a smiling panda.");
+  });
   it("uses the exact scheduler callback-path contract and session attribution", async () => {
     const request = vi
       .fn()

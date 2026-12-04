@@ -4,6 +4,7 @@ import {
   Mic,
   MicOff,
   Paperclip,
+  Plus,
   Globe2,
   ChevronDown,
   X,
@@ -14,8 +15,79 @@ import {
   FileText,
   MessageSquare,
   Bell,
+  Image as ImageIcon,
+  AlertCircle,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  ACCEPTED_FILE_INPUT,
+  formatBytes,
+  type PendingAttachment,
+} from "@/lib/workspace";
+import { authRequestHeaders } from "@/lib/useWorkspace";
+
+const imageBlobCache = new Map<string, string>();
+
+export function AuthenticatedImage({
+  documentId,
+  fallbackUrl,
+  alt,
+  className,
+}: {
+  documentId: string;
+  fallbackUrl?: string;
+  alt: string;
+  className?: string;
+}) {
+  const [src, setSrc] = useState<string | null>(
+    () => fallbackUrl || imageBlobCache.get(documentId) || null
+  );
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (fallbackUrl) {
+      setSrc(fallbackUrl);
+      setFailed(false);
+      return;
+    }
+    const cached = imageBlobCache.get(documentId);
+    if (cached) {
+      setSrc(cached);
+      setFailed(false);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/documents/${encodeURIComponent(documentId)}/download?inline=1`, {
+      headers: authRequestHeaders(),
+      credentials: "include",
+    })
+      .then(async res => {
+        if (!res.ok) throw new Error("Could not load image");
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        imageBlobCache.set(documentId, url);
+        if (!cancelled) {
+          setSrc(url);
+          setFailed(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [documentId, fallbackUrl]);
+
+  if (failed || !src) {
+    return (
+      <span className={`auth-image-fallback ${className || ""}`}>
+        <ImageIcon size={18} />
+      </span>
+    );
+  }
+  return <img src={src} alt={alt} className={className} />;
+}
 
 export function BrandMark({ small = false }: { small?: boolean }) {
   return (
@@ -167,6 +239,12 @@ export function SourceIcon({
 export function Composer({
   onSend,
   onUpload,
+  attachments = [],
+  onAddFiles,
+  onRemoveAttachment,
+  attachmentError,
+  onClearAttachmentError,
+  statusLabel,
   pending = false,
   placeholder = "Ask anything, or bring your information together…",
   compact = false,
@@ -177,6 +255,12 @@ export function Composer({
 }: {
   onSend: (text: string, web: boolean) => void;
   onUpload?: () => void;
+  attachments?: PendingAttachment[];
+  onAddFiles?: (files: FileList | File[]) => void;
+  onRemoveAttachment?: (localId: string) => void;
+  attachmentError?: string | null;
+  onClearAttachmentError?: () => void;
+  statusLabel?: string | null;
   pending?: boolean;
   placeholder?: string;
   compact?: boolean;
@@ -189,9 +273,11 @@ export function Composer({
   const [web, setWeb] = useState(false);
   const [listening, setListening] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
   const recognition = useRef<any>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const menuWrap = useRef<HTMLDivElement>(null);
+  const filePickerRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setText(initialValue);
@@ -216,10 +302,21 @@ export function Composer({
     []
   );
 
+  const canSubmit = Boolean((text.trim() || attachments.length > 0) && !pending);
+
   const submit = () => {
-    if (!text.trim() || pending) return;
+    if (!canSubmit) return;
     onSend(text.trim(), web);
     setText("");
+  };
+
+  const handleAttachClick = () => {
+    if (pending) return;
+    if (onAddFiles) {
+      filePickerRef.current?.click();
+      return;
+    }
+    onUpload?.();
   };
 
   const startVoice = () => {
@@ -267,34 +364,148 @@ export function Composer({
 
   return (
     <div
-      className={`composer ${compact ? "compact" : ""} ${listening ? "listening" : ""}`}
+      className={`composer ${compact ? "compact" : ""} ${listening ? "listening" : ""} ${dragOver ? "drag-over" : ""}`}
+      onDragOver={e => {
+        if (!onAddFiles) return;
+        e.preventDefault();
+        setDragOver(true);
+      }}
+      onDragLeave={e => {
+        if (!onAddFiles) return;
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+          setDragOver(false);
+        }
+      }}
+      onDrop={e => {
+        if (!onAddFiles) return;
+        e.preventDefault();
+        setDragOver(false);
+        if (e.dataTransfer.files?.length) {
+          onAddFiles(e.dataTransfer.files);
+        }
+      }}
     >
+      {onAddFiles && (
+        <input
+          ref={filePickerRef}
+          type="file"
+          multiple
+          accept={ACCEPTED_FILE_INPUT}
+          className="hidden"
+          data-testid="chat-file-input"
+          onChange={e => {
+            if (e.target.files?.length) {
+              onAddFiles(e.target.files);
+            }
+            e.target.value = "";
+          }}
+        />
+      )}
+
+      {attachments.length > 0 && (
+        <div className="composer-attachments" aria-label="Attached files">
+          {attachments.map(att => (
+            <div
+              key={att.localId}
+              className={`composer-attachment-card ${att.isImage ? "is-image" : ""}`}
+            >
+              {att.isImage && att.previewUrl ? (
+                <img
+                  src={att.previewUrl}
+                  alt={att.name}
+                  className="composer-att-thumb"
+                />
+              ) : (
+                <span className={`file-badge ${att.type.toLowerCase()}`}>
+                  {att.type.toUpperCase()}
+                </span>
+              )}
+              <div className="composer-att-meta">
+                <strong title={att.name}>{att.name}</strong>
+                <span>
+                  {att.type.toUpperCase()} · {formatBytes(att.size)}
+                </span>
+              </div>
+              {onRemoveAttachment && !pending && (
+                <button
+                  type="button"
+                  className="composer-att-remove"
+                  onClick={() => onRemoveAttachment(att.localId)}
+                  aria-label={`Remove ${att.name}`}
+                  title="Remove attachment"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {attachmentError && (
+        <div className="composer-error" role="alert">
+          <AlertCircle size={15} />
+          <span>{attachmentError}</span>
+          {onClearAttachmentError && (
+            <button
+              type="button"
+              onClick={onClearAttachmentError}
+              aria-label="Dismiss error"
+            >
+              <X size={13} />
+            </button>
+          )}
+        </div>
+      )}
+
+      {statusLabel && (
+        <div className="composer-status" role="status" aria-live="polite">
+          <Loader2 size={14} className="animate-spin" />
+          <span>{statusLabel}</span>
+        </div>
+      )}
+
       <textarea
         ref={textarea}
         value={text}
         onChange={e => setText(e.target.value)}
+        onPaste={e => {
+          if (!onAddFiles) return;
+          const files = Array.from(e.clipboardData?.files || []);
+          if (files.length > 0) {
+            e.preventDefault();
+            onAddFiles(files);
+          }
+        }}
         onKeyDown={e => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             submit();
           }
         }}
-        placeholder={listening ? "Listening to your voice…" : placeholder}
+        placeholder={
+          listening
+            ? "Listening to your voice…"
+            : attachments.length > 0
+              ? "Ask a question about your attached file…"
+              : placeholder
+        }
         rows={compact ? 2 : 2}
         aria-label="Message MindMate"
         disabled={pending}
       />
       <div className="composer-toolbar">
         <div className="composer-tools">
-          {onUpload && (
+          {(onAddFiles || onUpload) && (
             <button
               type="button"
-              className="composer-chip-btn"
-              aria-label="Attach a document"
-              title="Attach a PDF, DOCX or TXT file"
-              onClick={onUpload}
+              className={`composer-chip-btn attach-btn ${attachments.length > 0 ? "has-attachments" : ""}`}
+              aria-label="Attach file"
+              title="Attach PDF, DOCX, TXT, or image (PNG, JPG, JPEG)"
+              disabled={pending}
+              onClick={handleAttachClick}
             >
-              <Paperclip size={16} />
+              {onAddFiles ? <Plus size={16} /> : <Paperclip size={16} />}
               <span>Attach</span>
             </button>
           )}
@@ -374,7 +585,7 @@ export function Composer({
             type="button"
             className="send-button"
             onClick={submit}
-            disabled={!text.trim() || pending}
+            disabled={!canSubmit}
             aria-label="Send message"
           >
             {pending ? (

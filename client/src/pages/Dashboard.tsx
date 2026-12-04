@@ -14,13 +14,18 @@ import {
   Upload,
   Globe2,
 } from "lucide-react";
+import { useState } from "react";
 import { Link } from "wouter";
+import { toast } from "sonner";
 import type { WorkspaceController } from "@/lib/useWorkspace";
 import {
   dayLabel,
   timeLabel,
   formatBytes,
+  validateAttachmentFile,
+  MAX_ATTACHMENTS_PER_MESSAGE,
   type DocumentItem,
+  type PendingAttachment,
   type Reminder,
 } from "@/lib/workspace";
 import { Composer, EmptyState } from "@/components/mindmate/ui";
@@ -31,7 +36,8 @@ export type DashboardProps = {
     prompt?: string,
     all?: boolean,
     docId?: string,
-    web?: boolean
+    web?: boolean,
+    pendingFiles?: PendingAttachment[]
   ) => void;
   onOpenConversation: (id: string) => void;
   onUpload: () => void;
@@ -50,6 +56,50 @@ export default function Dashboard({
   onMemory,
 }: DashboardProps) {
   const { data } = w;
+  const [quickAttachments, setQuickAttachments] = useState<PendingAttachment[]>(
+    []
+  );
+  const [quickError, setQuickError] = useState<string | null>(null);
+
+  const addQuickFiles = (filesInput: FileList | File[]) => {
+    setQuickError(null);
+    const incoming = Array.from(filesInput);
+    const slots = MAX_ATTACHMENTS_PER_MESSAGE - quickAttachments.length;
+    if (slots <= 0) {
+      const msg = `You can attach up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message.`;
+      setQuickError(msg);
+      toast.error(msg);
+      return;
+    }
+    const valid: PendingAttachment[] = [];
+    for (const file of incoming.slice(0, slots)) {
+      const check = validateAttachmentFile(file);
+      if (!check.ok) {
+        setQuickError(check.error);
+        toast.error(check.error);
+        continue;
+      }
+      valid.push({
+        localId: `quick-${crypto.randomUUID()}`,
+        file,
+        name: file.name,
+        type: check.ext,
+        size: file.size,
+        isImage: check.isImage,
+        previewUrl: check.isImage ? URL.createObjectURL(file) : undefined,
+      });
+    }
+    if (valid.length) setQuickAttachments(prev => [...prev, ...valid]);
+  };
+
+  const removeQuickAttachment = (localId: string) => {
+    setQuickAttachments(prev => {
+      const found = prev.find(a => a.localId === localId);
+      if (found?.previewUrl) URL.revokeObjectURL(found.previewUrl);
+      return prev.filter(a => a.localId !== localId);
+    });
+    setQuickError(null);
+  };
   const name = data.preferences.name || w.auth.user?.name || "there";
   const firstName = name.split(" ")[0];
   const hour = new Date().getHours();
@@ -309,7 +359,7 @@ export default function Dashboard({
                     <Plus size={18} />
                   </span>
                   <strong>Add a document</strong>
-                  <small>PDF, DOCX or TXT up to 10 MB</small>
+                  <small>PDF, DOCX, TXT or image up to 10 MB</small>
                 </button>
               </div>
               <Link href="/documents" className="docs-shelf-art" aria-label="Open document library">
@@ -432,8 +482,16 @@ export default function Dashboard({
           </div>
           <Composer
             compact
-            onSend={(text, web) => startChat(text, false, undefined, web)}
-            onUpload={onUpload}
+            attachments={quickAttachments}
+            onAddFiles={addQuickFiles}
+            onRemoveAttachment={removeQuickAttachment}
+            attachmentError={quickError}
+            onClearAttachmentError={() => setQuickError(null)}
+            onSend={(text, web) => {
+              const staged = [...quickAttachments];
+              setQuickAttachments([]);
+              startChat(text, false, undefined, web, staged);
+            }}
             placeholder="Ask MindMate anything…"
           />
           <p className="composer-footnote">

@@ -41,6 +41,7 @@ import {
   EmptyState,
   Modal,
   SourceIcon,
+  AuthenticatedImage,
 } from "@/components/mindmate/ui";
 import { useTheme } from "@/contexts/ThemeContext";
 import type { WorkspaceController } from "@/lib/useWorkspace";
@@ -48,6 +49,11 @@ import {
   dayLabel,
   timeLabel,
   formatBytes,
+  isImageExtension,
+  validateAttachmentFile,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  type ChatAttachment,
+  type PendingAttachment,
   type Memory,
   type Reminder,
   type DocumentItem,
@@ -58,19 +64,24 @@ type Shared = { w: WorkspaceController };
 
 export function ChatPage({
   w,
-  onUpload,
   initialValue,
   initialAll,
   onSend,
   onOpen,
   onSource,
+  onOpenAttachment,
 }: Shared & {
-  onUpload: () => void;
   initialValue: string;
   initialAll: boolean;
-  onSend: (text: string, web: boolean, all: boolean) => void;
+  onSend: (
+    text: string,
+    web: boolean,
+    all: boolean,
+    pendingFiles?: PendingAttachment[]
+  ) => Promise<boolean>;
   onOpen: (id: string) => void;
   onSource: (source: Source) => void;
+  onOpenAttachment: (attachment: ChatAttachment) => void;
 }) {
   const [all, setAll] = useState(initialAll);
   useEffect(() => setAll(initialAll), [initialAll]);
@@ -80,7 +91,112 @@ export function ChatPage({
     null
   );
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [pendingAttachments, setPendingAttachments] = useState<
+    PendingAttachment[]
+  >([]);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [chatDragOver, setChatDragOver] = useState(false);
+  const pendingRef = useRef<PendingAttachment[]>([]);
   const end = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    pendingRef.current = pendingAttachments;
+  }, [pendingAttachments]);
+
+  useEffect(
+    () => () => {
+      for (const att of pendingRef.current) {
+        if (att.previewUrl) URL.revokeObjectURL(att.previewUrl);
+      }
+    },
+    []
+  );
+
+  const clearPendingAttachments = () => {
+    for (const att of pendingRef.current) {
+      if (att.previewUrl) URL.revokeObjectURL(att.previewUrl);
+    }
+    setPendingAttachments([]);
+    setAttachmentError(null);
+  };
+
+  const handleAddFiles = (filesInput: FileList | File[]) => {
+    const incoming = Array.from(filesInput);
+    if (!incoming.length) return;
+    setAttachmentError(null);
+    const errors: string[] = [];
+    const nextItems: PendingAttachment[] = [];
+    const availableSlots =
+      MAX_ATTACHMENTS_PER_MESSAGE - pendingRef.current.length;
+    if (availableSlots <= 0) {
+      const msg = `You can attach up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message. Remove one to add another.`;
+      setAttachmentError(msg);
+      toast.error(msg);
+      return;
+    }
+    for (const file of incoming) {
+      if (nextItems.length >= availableSlots) {
+        errors.push(
+          `Only ${MAX_ATTACHMENTS_PER_MESSAGE} files can be attached per message.`
+        );
+        break;
+      }
+      const check = validateAttachmentFile(file);
+      if (!check.ok) {
+        errors.push(check.error);
+        continue;
+      }
+      nextItems.push({
+        localId: `att-${crypto.randomUUID()}`,
+        file,
+        name: file.name,
+        type: check.ext,
+        size: file.size,
+        isImage: check.isImage,
+        previewUrl: check.isImage ? URL.createObjectURL(file) : undefined,
+      });
+    }
+    if (nextItems.length > 0) {
+      setPendingAttachments(prev => [...prev, ...nextItems]);
+    }
+    if (errors.length > 0) {
+      const message = errors[0];
+      setAttachmentError(message);
+      toast.error(message);
+    }
+  };
+
+  const handleRemoveAttachment = (localId: string) => {
+    setPendingAttachments(prev => {
+      const target = prev.find(item => item.localId === localId);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter(item => item.localId !== localId);
+    });
+    setAttachmentError(null);
+  };
+
+  const handleSubmitMessage = async (text: string, web: boolean) => {
+    const staged = [...pendingRef.current];
+    setAttachmentError(null);
+    if (staged.length > 0) {
+      setPendingAttachments([]);
+      pendingRef.current = [];
+    }
+    const ok = await onSend(text, web, all, staged);
+    if (staged.length > 0) {
+      if (ok) {
+        for (const att of staged) {
+          if (att.previewUrl) URL.revokeObjectURL(att.previewUrl);
+        }
+      } else {
+        setPendingAttachments(prev => [...staged, ...prev]);
+      }
+    }
+  };
+
+  const conversationAttachmentCount = new Set(
+    w.messages.flatMap(m => (m.attachments || []).map(a => a.id))
+  ).size;
 
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -128,6 +244,7 @@ export function ChatPage({
             className="primary-button"
             disabled={w.pending}
             onClick={() => {
+              clearPendingAttachments();
               w.newChat();
               setHistoryOpen(false);
             }}
@@ -153,6 +270,7 @@ export function ChatPage({
                 <button
                   className="history-title"
                   onClick={() => {
+                    clearPendingAttachments();
                     onOpen(c.id);
                     setHistoryOpen(false);
                   }}
@@ -202,7 +320,25 @@ export function ChatPage({
           </div>
         </aside>
 
-        <section className="chat-main">
+        <section
+          className={`chat-main ${chatDragOver ? "chat-drag-over" : ""}`}
+          onDragOver={e => {
+            e.preventDefault();
+            setChatDragOver(true);
+          }}
+          onDragLeave={e => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+              setChatDragOver(false);
+            }
+          }}
+          onDrop={e => {
+            e.preventDefault();
+            setChatDragOver(false);
+            if (e.dataTransfer.files?.length) {
+              handleAddFiles(e.dataTransfer.files);
+            }
+          }}
+        >
           <div className="chat-topline">
             <span className="chat-status">
               <span className="status-dot" />
@@ -213,6 +349,13 @@ export function ChatPage({
                 <Sparkles size={12} />
                 Gemini Flash Lite
               </span>
+              {conversationAttachmentCount > 0 && (
+                <span className="chat-files-pill">
+                  <FileText size={12} />
+                  {conversationAttachmentCount}{" "}
+                  {conversationAttachmentCount === 1 ? "file" : "files"} in chat
+                </span>
+              )}
               {all && (
                 <span className="context-active-pill">
                   <Brain size={12} />
@@ -312,6 +455,45 @@ export function ChatPage({
                         </strong>
                         <span>{timeLabel(m.createdAt)}</span>
                       </div>
+                      {!!m.attachments?.length && (
+                        <div
+                          className="message-attachments"
+                          aria-label="Message attachments"
+                        >
+                          {m.attachments.map(att => (
+                            <button
+                              key={att.id}
+                              type="button"
+                              className={`message-attachment-card ${att.isImage ? "is-image" : ""}`}
+                              onClick={() => onOpenAttachment(att)}
+                              title={`Open ${att.name}`}
+                            >
+                              {att.isImage ? (
+                                <AuthenticatedImage
+                                  documentId={att.id}
+                                  fallbackUrl={att.previewUrl}
+                                  alt={att.name}
+                                  className="message-attachment-thumb"
+                                />
+                              ) : (
+                                <span
+                                  className={`file-badge ${att.type.toLowerCase()}`}
+                                >
+                                  {att.type.toUpperCase()}
+                                </span>
+                              )}
+                              <div className="message-attachment-meta">
+                                <strong>{att.name}</strong>
+                                <span>
+                                  {att.type.toUpperCase()} ·{" "}
+                                  {formatBytes(att.size)}
+                                  {att.pages ? ` · ${att.pages}p` : ""}
+                                </span>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       <div className="message-content">
                         <Streamdown>{m.content}</Streamdown>
                       </div>
@@ -393,7 +575,7 @@ export function ChatPage({
                       <span />
                       <span />
                       <span />
-                      <small>Connecting the dots…</small>
+                      <small>{w.uploadStatus || "Connecting the dots…"}</small>
                     </div>
                   </div>
                 )}
@@ -404,8 +586,13 @@ export function ChatPage({
 
           <div className="chat-composer-area">
             <Composer
-              onSend={(text, web) => onSend(text, web, all)}
-              onUpload={onUpload}
+              onSend={handleSubmitMessage}
+              attachments={pendingAttachments}
+              onAddFiles={handleAddFiles}
+              onRemoveAttachment={handleRemoveAttachment}
+              attachmentError={attachmentError}
+              onClearAttachmentError={() => setAttachmentError(null)}
+              statusLabel={w.uploadStatus}
               pending={w.pending}
               initialValue={initialValue}
               allInformation={all}
@@ -502,7 +689,10 @@ export function DocumentsPage({
   const docs = w.data.documents.filter(
     d =>
       d.name.toLowerCase().includes(search.toLowerCase()) &&
-      (filter === "All files" || d.type.toLowerCase() === filter.toLowerCase())
+      (filter === "All files" ||
+        (filter === "Images"
+          ? Boolean(d.isImage || isImageExtension(d.type))
+          : d.type.toLowerCase() === filter.toLowerCase()))
   );
 
   return (
@@ -550,7 +740,7 @@ export function DocumentsPage({
               </button>
             </p>
             <span className="dropzone-meta">
-              PDF, DOCX, TXT · Up to 10 MB per file
+              PDF, DOCX, TXT, PNG, JPG · Up to 10 MB per file
             </span>
           </div>
           <span className="upload-security">
@@ -569,7 +759,7 @@ export function DocumentsPage({
 
       <div className="module-toolbar">
         <div className="filter-tabs">
-          {["All files", "PDF", "DOCX", "TXT"].map(f => (
+          {["All files", "PDF", "DOCX", "TXT", "Images"].map(f => (
             <button
               key={f}
               className={filter === f ? "active" : ""}
@@ -610,6 +800,15 @@ export function DocumentsPage({
               className="document-card-content"
               onClick={() => onDocument(d)}
             >
+              {(d.isImage || isImageExtension(d.type)) && (
+                <div className="doc-card-thumb-wrap">
+                  <AuthenticatedImage
+                    documentId={d.id}
+                    alt={d.name}
+                    className="doc-card-thumb"
+                  />
+                </div>
+              )}
               <h3>{d.name}</h3>
               <p className="doc-meta-line">
                 {d.pages ? `${d.pages} pages · ` : ""}

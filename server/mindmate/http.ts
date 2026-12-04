@@ -4,7 +4,13 @@ import { and, eq } from "drizzle-orm";
 import { workspaceDocuments, workspacePreferences } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { sdk } from "../_core/sdk";
-import { extractDocument, acceptedDocumentType, MAX_DOCUMENT_BYTES } from "./documents";
+import {
+  extractDocument,
+  acceptedDocumentType,
+  documentExtension,
+  isImageMime,
+  MAX_DOCUMENT_BYTES,
+} from "./documents";
 import { processDueReminders } from "./router";
 
 function fail(res: Response, status: number, message: string) { res.status(status).json({ error: message }); }
@@ -34,25 +40,66 @@ async function upload(req: Request, res: Response) {
       fileName = info.filename || "";
       fileMime = info.mimeType;
       stream.on("data", (chunk: Buffer) => { total += chunk.length; if (total <= MAX_DOCUMENT_BYTES) chunks.push(chunk); });
-      stream.on("limit", () => { settled = true; fail(res, 413, "Document exceeds the 10MB limit"); stream.resume(); });
+      stream.on("limit", () => { settled = true; fail(res, 413, "File exceeds the 10 MB size limit"); stream.resume(); });
     });
     busboy.on("error", error => { if (!settled) { settled = true; fail(res, 400, `Malformed upload: ${String(error)}`); } });
     busboy.on("finish", async () => {
       if (settled) return;
       try {
-        if (!fileName || total === 0) return fail(res, 400, "A document file is required");
-        if (total > MAX_DOCUMENT_BYTES) return fail(res, 413, "Document exceeds the 10MB limit");
+        if (!fileName || total === 0) return fail(res, 400, "A file is required");
+        if (total > MAX_DOCUMENT_BYTES) return fail(res, 413, "File exceeds the 10 MB size limit");
         const type = acceptedDocumentType(fileName, fileMime);
-        if (!type) return fail(res, 415, "Only PDF, DOCX, and TXT files are accepted");
+        if (!type) return fail(res, 415, "Only PDF, DOCX, TXT, PNG, JPG, and JPEG files are accepted");
         const bytes = Buffer.concat(chunks);
         const extracted = await extractDocument(fileName, type, bytes);
         const db = await requireDb();
+        const cleanedName = safeFileName(fileName);
+        const encodedBytes = bytes.toString("base64");
+        const existing = await db
+          .select()
+          .from(workspaceDocuments)
+          .where(
+            and(
+              eq(workspaceDocuments.userId, user.id),
+              eq(workspaceDocuments.name, cleanedName),
+              eq(workspaceDocuments.type, type),
+              eq(workspaceDocuments.size, bytes.length)
+            )
+          )
+          .limit(5);
+        const duplicate = existing.find(
+          doc => doc.originalBytes === encodedBytes
+        );
+        if (duplicate) {
+          settled = true;
+          return res.status(200).json({
+            id: duplicate.id,
+            name: duplicate.name,
+            type: documentExtension(duplicate.type, duplicate.name),
+            mimeType: duplicate.type,
+            size: duplicate.size,
+            pages: duplicate.pages,
+            summary: duplicate.summary,
+            isImage: isImageMime(duplicate.type),
+            createdAt: duplicate.createdAt,
+          });
+        }
         const id = crypto.randomUUID();
-        await db.insert(workspaceDocuments).values({ id, userId: user.id, name: safeFileName(fileName), type, size: bytes.length, pages: extracted.pages, summary: null, extractedText: extracted.text, originalBytes: bytes.toString("base64") });
+        await db.insert(workspaceDocuments).values({ id, userId: user.id, name: cleanedName, type, size: bytes.length, pages: extracted.pages, summary: null, extractedText: extracted.text, originalBytes: encodedBytes });
         settled = true;
-        res.status(201).json({ id, name: safeFileName(fileName), type, size: bytes.length, pages: extracted.pages, summary: null, createdAt: new Date() });
+        res.status(201).json({
+          id,
+          name: cleanedName,
+          type: documentExtension(type, cleanedName),
+          mimeType: type,
+          size: bytes.length,
+          pages: extracted.pages,
+          summary: null,
+          isImage: isImageMime(type),
+          createdAt: new Date(),
+        });
       } catch (error) {
-        if (!settled) { settled = true; fail(res, 422, error instanceof Error ? error.message : "Could not extract document"); }
+        if (!settled) { settled = true; fail(res, 422, error instanceof Error ? error.message : "Could not process file"); }
       }
     });
     req.pipe(busboy);
@@ -72,7 +119,11 @@ async function download(req: Request, res: Response) {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Content-Type", document.type);
     res.setHeader("Content-Length", String(bytes.length));
-    res.setHeader("Content-Disposition", `attachment; filename="${safeFileName(document.name)}"`);
+    const inline = req.query.inline === "1" && isImageMime(document.type);
+    res.setHeader(
+      "Content-Disposition",
+      `${inline ? "inline" : "attachment"}; filename="${safeFileName(document.name)}"`
+    );
     return res.send(bytes);
   } catch (error) { return fail(res, 500, error instanceof Error ? error.message : "Could not download document"); }
 }

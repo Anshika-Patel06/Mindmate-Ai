@@ -9,6 +9,8 @@ export type DocumentItem = {
   id: string;
   name: string;
   type: string;
+  mimeType?: string;
+  isImage?: boolean;
   size: number;
   pages: number | null;
   summary: string | null;
@@ -22,13 +24,79 @@ export type Reminder = {
   completed: boolean;
 };
 export type Source = { title: string; url?: string; type: string; id?: string };
+export type ChatAttachment = {
+  id: string;
+  name: string;
+  type: string;
+  mimeType: string;
+  size: number;
+  pages: number | null;
+  isImage: boolean;
+  previewUrl?: string;
+};
+export type PendingAttachment = {
+  localId: string;
+  file: File;
+  name: string;
+  type: string;
+  size: number;
+  isImage: boolean;
+  previewUrl?: string;
+};
 export type ChatMessage = {
   id: string;
   role: "user" | "assistant";
   content: string;
   createdAt: Date;
   sources?: Source[];
+  attachments?: ChatAttachment[];
 };
+
+export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+export const MAX_ATTACHMENTS_PER_MESSAGE = 5;
+export const ACCEPTED_ATTACHMENT_EXTENSIONS = [
+  "pdf",
+  "docx",
+  "txt",
+  "png",
+  "jpg",
+  "jpeg",
+] as const;
+export const ACCEPTED_FILE_INPUT =
+  ".pdf,.docx,.txt,.png,.jpg,.jpeg,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,image/png,image/jpeg";
+
+export function isImageExtension(ext: string) {
+  return ["png", "jpg", "jpeg"].includes(ext.toLowerCase());
+}
+
+export function validateAttachmentFile(
+  file: File
+): { ok: true; ext: string; isImage: boolean } | { ok: false; error: string } {
+  const ext = file.name.includes(".")
+    ? file.name.split(".").pop()?.toLowerCase() || ""
+    : "";
+  if (
+    !(ACCEPTED_ATTACHMENT_EXTENSIONS as readonly string[]).includes(ext)
+  ) {
+    return {
+      ok: false,
+      error: `${file.name}: unsupported file type. Please choose a PDF, DOCX, TXT, PNG, JPG, or JPEG file.`,
+    };
+  }
+  if (file.size === 0) {
+    return {
+      ok: false,
+      error: `${file.name} is empty and cannot be attached.`,
+    };
+  }
+  if (file.size > MAX_ATTACHMENT_BYTES) {
+    return {
+      ok: false,
+      error: `${file.name} exceeds the 10 MB size limit.`,
+    };
+  }
+  return { ok: true, ext, isImage: isImageExtension(ext) };
+}
 export type NotificationItem = {
   id: string;
   title: string;

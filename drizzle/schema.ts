@@ -41,6 +41,7 @@ export const workspaceMessages = mysqlTable("workspace_messages", {
   role: mysqlEnum("role", ["user", "assistant"]).notNull(),
   content: longtext("content").notNull(),
   sources: json("sources"),
+  attachments: json("attachments"),
   createdAt: timestamp("createdAt", { fsp: 3 }).defaultNow().notNull(),
 });
 
@@ -103,3 +104,12 @@ export const workspacePreferences = mysqlTable("workspace_preferences", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type WorkspaceSource = { title: string; url?: string; type: string; id?: string };
+export type WorkspaceAttachment = {
+  id: string;
+  name: string;
+  type: string;
+  mimeType: string;
+  size: number;
+  pages: number | null;
+  isImage: boolean;
+};

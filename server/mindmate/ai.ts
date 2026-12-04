@@ -4,7 +4,17 @@ export const MINDMATE_MODEL = "gemini-3.5-flash-lite";
 
 export type Source = { title: string; url?: string; type: string; id?: string };
 
-type LlmMessage = { role: "system" | "user" | "assistant"; content: string };
+export type LlmContentPart =
+  | { type: "text"; text: string }
+  | {
+      type: "image_url";
+      image_url: { url: string; detail?: "auto" | "low" | "high" };
+    };
+
+export type LlmMessage = {
+  role: "system" | "user" | "assistant";
+  content: string | LlmContentPart[];
+};
 
 type LlmResponse = {
   choices?: Array<{
